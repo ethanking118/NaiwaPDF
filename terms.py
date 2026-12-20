@@ -60,6 +60,28 @@ def manage(req):
                 else:
                     con.execute("INSERT INTO terms(k,en,zh,origin) VALUES(?,?,?,'手动')",data)
                 con.execute("DELETE FROM excluded WHERE k=?",(data[0],))
+        elif action=="clear":
+            con.execute("DELETE FROM terms")
+            con.execute("DELETE FROM excluded")
+        elif action=="import":
+            with open(req["path"],encoding="utf-8-sig",newline="") as f:
+                reader=csv.reader(f)
+                if next(reader,None)!=["en","zh"]:
+                    raise ValueError("CSV: en,zh")
+                for r in reader:
+                    if not r: continue
+                    if len(r)!=2: raise ValueError("CSV: en,zh")
+                    data=pair(*r)
+                    con.execute("INSERT OR IGNORE INTO terms(k,en,zh,origin) VALUES(?,?,?,'手动')",data)
+                    con.execute("DELETE FROM excluded WHERE k=?",(data[0],))
+        elif action=="export":
+            path=Path(req["path"])
+            if path.suffix.lower()!=".csv": raise ValueError("CSV: en,zh")
+            with path.open("w",encoding="utf-8-sig",newline="") as f:
+                writer=csv.writer(f)
+                writer.writerow(["en","zh"])
+                for row in con.execute("SELECT en,zh FROM terms ORDER BY k"):
+                    writer.writerow(["'"+v if v.startswith(("=","+","-","@")) else v for v in row])
         elif action!="list":
             raise ValueError("未知操作")
         return [dict(r) for r in con.execute("SELECT id,en,zh,origin FROM terms ORDER BY id DESC")]
@@ -106,4 +128,3 @@ if __name__=="__main__":
     except Exception:
         result["error"]="无法读写本地术语库，请检查文件权限或稍后重试。"
     print(json.dumps(result,ensure_ascii=True))
-

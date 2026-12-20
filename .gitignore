@@ -26,3 +26,7 @@ settings.txt
 .idea/
 Thumbs.db
 Desktop.ini
+
+.previous-*/
+.naiwa-install
+NaiwaPDF_Output/

@@ -1,4 +1,4 @@
-﻿# 安装、部署与维护
+# 安装、部署与维护
 
 ## 一、普通用户安装
 
@@ -15,9 +15,9 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\NaiwaPDF-Setup-2.0.0-win-x64.exe
 
 ## 二、配置翻译服务
 
-**API 模式**　取消勾选「使用本机 Codex 订阅」。填写服务商给出的 兼容 API 根地址（需支持 /chat/completions），例如 `https://api.openai.com/v1`，不要追加 `/chat/completions`。模型名称按服务商控制台填写。远端需 HTTPS，回环地址支持 HTTP。保存后测试连接。付费接口会消耗余额。
+**API 模式**　打开「设置 → 翻译服务 → 兼容 API」。填写服务商给出的 API 根地址（需支持 /chat/completions），例如 `https://api.openai.com/v1`，不要追加 `/chat/completions`。模型名称按服务商控制台填写。远端需 HTTPS，回环地址支持 HTTP。保存后测试连接。付费接口会消耗余额。
 
-**Codex 模式**　自行安装并登录 [Codex CLI](https://developers.openai.com/codex/cli/)，在终端运行 `codex login status` 确认使用 ChatGPT 登录。程序用本机 CLI 的非交互模式，默认指定 `gpt-6-luna`。版本、模型权限或额度不符合时可手动切换 API。不会自动切换付费服务。
+**Codex 模式**　自行安装并登录 [Codex CLI](https://developers.openai.com/codex/cli/)，在终端运行 `codex login status` 确认使用 ChatGPT 登录。程序用本机 CLI 的非交互模式，默认指定 `gpt-6-luna`，也可选择自动使用 CLI 默认模型。版本、模型权限或额度不符合时可手动切换 API。不会自动切换付费服务。
 
 ## 三、目录、更新和卸载
 
@@ -31,7 +31,11 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\NaiwaPDF-Setup-2.0.0-win-x64.exe
 | `%USERPROFILE%\.cache\babeldoc` | 上游模型、字体等共享资源 |
 | `%TEMP%\BabelDOC-tasks` | 临时任务，正常完成、失败或取消后清理 |
 
-默认译文目录位于原件旁的「奶蛙文献翻译_译文」。更新前退出旧版并备份术语库，运行新版安装器。程序会复用同一账户的既有设置和词库。
+默认译文目录位于原件旁的「奶蛙文献翻译_译文」。手动安装更新时，退出旧版并备份术语库，运行新版安装器。程序会复用同一账户的既有设置和词库。
+
+**自动更新**　在「设置 → 常规」中开关，或从「关于」手动检查。客户端匿名访问本仓库 GitHub Releases 的 latest 接口，不发送翻译密钥。私有仓库、草稿和预发布版本不提供自动更新。仅处理高于当前版本的 v主版本.次版本.修订号。发布者需上传匹配版本的 Windows x64 EXE，GitHub 资产必须提供 SHA-256 digest。程序校验文件大小、摘要和程序集版本后，在正常退出时更新。校验用于检查完整性，安装包未签名。
+
+安装版保留一份升级前的文件在安装目录 .previous- 开头的目录中。源代码开发目录默认没有 .naiwa-install 安装标记，请使用 Git 更新源码。检查更新失败不影响翻译。
 
 **手动卸载**　退出软件，仅删除上述 NaiwaPDF 安装目录及桌面、开始菜单中的对应快捷方式。开始菜单快捷方式位于 `%APPDATA%\Microsoft\Windows\Start Menu\Programs`。此版本未注册系统卸载项。个人设置和术语库单独保留。如要清理，先确认其他版本不再使用并做好备份。共享缓存可能由其他工具使用。
 

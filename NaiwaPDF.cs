@@ -25,6 +25,7 @@ namespace BabelDOC
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            string warning;I18n.Set(Settings.Load(out warning).Options.Language);
             Application.Run(new MainForm());
         }
     }
@@ -130,6 +131,11 @@ namespace BabelDOC
             Color border = BackColor == Theme.Honey ? Color.FromArgb(224, 167, 39) : Theme.Border;
             Color text = Enabled ? ForeColor : Theme.Muted;
             Theme.Rounded(g, new Rectangle(0, 0, Width - 1, Height - 1), (int)(9 * g.DpiX / 96f), fill, border);
+            if(Tag is string){
+                int unit=Height;
+                using(var icon=new Font("Segoe MDL2 Assets",12))TextRenderer.DrawText(g,(string)Tag,icon,new Rectangle(0,0,unit,unit),text,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g,Text,Font,new Rectangle(unit,0,Width-unit,Height),text,TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);return;
+            }
             TextRenderer.DrawText(g, Text, Font, ClientRectangle, text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(ClientRectangle, -5, -5), text, fill);
         }
@@ -144,12 +150,12 @@ namespace BabelDOC
         {
             string root = Root;
             Directory.CreateDirectory(root);
-            if (IsReparse(root)) throw new IOException("临时目录根路径为重解析点，已拒绝使用。");
+            if (IsReparse(root)) throw new IOException(I18n.T("临时目录根路径为重解析点，已拒绝使用。"));
             string id = Guid.NewGuid().ToString("N");
             string path = Path.Combine(root, id);
-            if (Directory.Exists(path) || File.Exists(path)) throw new IOException("临时目录名称冲突。");
+            if (Directory.Exists(path) || File.Exists(path)) throw new IOException(I18n.T("临时目录名称冲突。"));
             Directory.CreateDirectory(path);
-            if (IsReparse(path)) throw new IOException("临时目录为重解析点，已拒绝使用。");
+            if (IsReparse(path)) throw new IOException(I18n.T("临时目录为重解析点，已拒绝使用。"));
             try { File.WriteAllText(Path.Combine(path, Marker), id, Encoding.ASCII); }
             catch
             {
@@ -165,11 +171,11 @@ namespace BabelDOC
             Guid parsed;
             if (!Guid.TryParseExact(id, "N", out parsed) ||
                 !String.Equals(full, Path.Combine(Root, parsed.ToString("N")), StringComparison.OrdinalIgnoreCase))
-                throw new IOException("临时目录路径未通过校验。");
-            if (IsReparse(Root) || IsReparse(full)) throw new IOException("临时目录路径包含重解析点。");
+                throw new IOException(I18n.T("临时目录路径未通过校验。"));
+            if (IsReparse(Root) || IsReparse(full)) throw new IOException(I18n.T("临时目录路径包含重解析点。"));
             string marker = Path.Combine(full, Marker);
             if (IsReparse(marker) || File.ReadAllText(marker, Encoding.ASCII) != id)
-                throw new IOException("临时目录所有权校验失败。");
+                throw new IOException(I18n.T("临时目录所有权校验失败。"));
             return full;
         }
         static void RemoveEntry(string path)
@@ -182,6 +188,15 @@ namespace BabelDOC
                 Directory.Delete(path, false);
             }
             else File.Delete(path);
+        }
+        public static void Sweep(){
+            if(!Directory.Exists(Root)||IsReparse(Root))return;
+            foreach(string d in Directory.GetDirectories(Root)){
+                if(IsReparse(d)||!File.Exists(Path.Combine(d,Marker))||Directory.GetLastWriteTimeUtc(d)>DateTime.UtcNow.AddDays(-1))continue;
+                Validate(d);
+                if(File.Exists(Path.Combine(d,".running")))continue;
+                string error=Clean(d);if(error!=null)throw new IOException(error);
+            }
         }
         public static string Clean(string path)
         {
@@ -208,7 +223,7 @@ namespace BabelDOC
                 catch (Exception ex) { last = ex; }
                 if (attempt < 5) Thread.Sleep(250 * (1 << attempt));
             }
-            return last == null ? "未知错误" : last.Message;
+            return last == null ? I18n.T("未知错误") : last.Message;
         }
     }
 
@@ -250,9 +265,9 @@ namespace BabelDOC
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             if (brandImage != null) g.DrawImage(brandImage, new Rectangle(px(16), px(7), px(66), px(66)));
             using (Font f = Theme.Font(19, FontStyle.Bold))
-                TextRenderer.DrawText(g, "奶蛙文献翻译", f, new Point(px(88), px(10)), Theme.Ink);
+                TextRenderer.DrawText(g, I18n.T("奶蛙PDF文献翻译"), f, new Point(px(88), px(10)), Theme.Ink);
             using (Font f = Theme.Font(9, FontStyle.Regular))
-                TextRenderer.DrawText(g, "PDF 翻译工作台  ·  v2.0.0", f, new Point(px(90), px(48)), Theme.Muted);
+                TextRenderer.DrawText(g, I18n.T("PDF 翻译工作台  ·  v2.0.0"), f, new Point(px(90), px(48)), Theme.Muted);
         }
     }
 
@@ -262,7 +277,8 @@ namespace BabelDOC
         public string Url = "https://api.openai.com/v1";
         public string Model = "gpt-5-nano";
         public string Key = "";
-        static string Folder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BabelDOC"); } }
+        public Preferences Options=new Preferences();
+        public static string Folder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BabelDOC"); } }
         static string FileName { get { return Path.Combine(Folder, "settings.txt"); } }
         public static Settings Load(out string warning)
         {
@@ -272,23 +288,32 @@ namespace BabelDOC
             try
             {
                 string[] lines = File.ReadAllLines(FileName, Encoding.UTF8);
-                if (lines.Length < 3 || lines.Length > 5) throw new InvalidDataException();
+                if (lines.Length < 3 || lines.Length > 6) throw new InvalidDataException();
                 // Older settings belong to API users and keep their existing mode.
-                s.Glossary = lines.Length == 5 && lines[4] == "on"; s.UseCodex = lines.Length >= 4 && lines[3] == "codex";
+                s.Glossary = lines.Length >= 5 && lines[4] == "on"; s.UseCodex = lines.Length >= 4 && lines[3] == "codex";
+                if(lines.Length==6)s.Options=new JavaScriptSerializer().Deserialize<Preferences>(lines[5])??new Preferences();
+                if(s.Options.Language<0||s.Options.Language>2)s.Options.Language=0;
+                if(s.Options.Direction<0||s.Options.Direction>1)s.Options.Direction=0;
+                if(s.Options.Format<0||s.Options.Format>2)s.Options.Format=0;
+                if(s.Options.CodexModel<0||s.Options.CodexModel>1)s.Options.CodexModel=0;
                 s.Url = Encoding.UTF8.GetString(Convert.FromBase64String(lines[0]));
                 s.Model = Encoding.UTF8.GetString(Convert.FromBase64String(lines[1]));
                 if (lines[2].Length > 0)
                     s.Key = Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(lines[2]), null, DataProtectionScope.CurrentUser));
             }
-            catch { warning = "无法读取已保存的设置，请重新填写并保存。"; s = new Settings(); }
+            catch { warning = I18n.T("无法读取已保存的设置，请重新填写并保存。"); s = new Settings(); }
             return s;
         }
         public void Save()
         {
             Directory.CreateDirectory(Folder);
             string key = Key.Length == 0 ? "" : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(Key), null, DataProtectionScope.CurrentUser));
-            string[] lines = { Convert.ToBase64String(Encoding.UTF8.GetBytes(Url)), Convert.ToBase64String(Encoding.UTF8.GetBytes(Model)), key, UseCodex ? "codex" : "api", Glossary ? "on" : "off" };
-            File.WriteAllLines(FileName, lines, new UTF8Encoding(false));
+            string[] lines = { Convert.ToBase64String(Encoding.UTF8.GetBytes(Url)), Convert.ToBase64String(Encoding.UTF8.GetBytes(Model)), key, UseCodex ? "codex" : "api", Glossary ? "on" : "off", new JavaScriptSerializer().Serialize(Options) };
+            string tmp=FileName+"."+Guid.NewGuid().ToString("N");
+            try{
+                File.WriteAllLines(tmp, lines, new UTF8Encoding(false));
+                if(File.Exists(FileName))File.Replace(tmp,FileName,null);else File.Move(tmp,FileName);
+            }finally{if(File.Exists(tmp))File.Delete(tmp);}
         }
     }
 
@@ -332,7 +357,7 @@ namespace BabelDOC
         public TermsForm()
         {
             SuspendLayout();
-            Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); Text = "学术词库 · 奶蛙文献翻译"; Font = Theme.Font(10, FontStyle.Regular); ForeColor = Theme.Ink;
+            Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); Text = I18n.T("学术词库 · 奶蛙文献翻译"); Font = Theme.Font(10, FontStyle.Regular); ForeColor = Theme.Ink;
             BackColor = Theme.Background; AutoScaleMode = AutoScaleMode.Dpi;
             StartPosition = FormStartPosition.CenterParent; Size = new Size(960, 650); MinimumSize = new Size(760, 550);
             TableLayoutPanel root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18), ColumnCount = 1, RowCount = 3 };
@@ -341,14 +366,14 @@ namespace BabelDOC
             Controls.Add(root);
             TableLayoutPanel title = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, Margin = new Padding(0, 0, 0, 10) };
             title.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            Row(title, Caption("学术词库", 17, true, Theme.Ink));
-            Row(title, Caption("输入英文或中文搜索词条。翻译时优先使用本地译法。", 9, false, Theme.Muted));
+            Row(title, Caption(I18n.T("学术词库"), 17, true, Theme.Ink));
+            Row(title, Caption(I18n.T("输入英文或中文搜索词条。翻译时优先使用本地译法。"), 9, false, Theme.Muted));
             root.Controls.Add(title, 0, 0);
             TableLayoutPanel tools = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Margin = new Padding(0, 0, 0, 12) };
             tools.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112)); tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
-            search = Entry(); search.Margin = new Padding(0, 4, 10, 0); search.AccessibleName = "搜索英文或中文";
-            add = MainForm.ButtonOf("新增术语", true); add.Dock = DockStyle.Fill; add.Margin = new Padding(0, 0, 8, 0);
-            refresh = MainForm.ButtonOf("刷新", false); refresh.Dock = DockStyle.Fill; refresh.Margin = Padding.Empty;
+            search = Entry(); search.Margin = new Padding(0, 4, 10, 0); search.AccessibleName = I18n.T("搜索英文或中文");
+            add = MainForm.ButtonOf(I18n.T("新增术语"), true); add.Dock = DockStyle.Fill; add.Margin = new Padding(0, 0, 8, 0);
+            refresh = MainForm.ButtonOf(I18n.T("刷新"), false); refresh.Dock = DockStyle.Fill; refresh.Margin = Padding.Empty;
             tools.Controls.Add(search, 0, 0); tools.Controls.Add(add, 1, 0); tools.Controls.Add(refresh, 2, 0); root.Controls.Add(tools, 0, 1);
             search.Text = ""; search.TextChanged += delegate { Render(editingId, null, null); };
             TableLayoutPanel body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
@@ -360,7 +385,7 @@ namespace BabelDOC
             TableLayoutPanel list = new TableLayoutPanel { Dock = DockStyle.Fill, BackColor = Theme.White, ColumnCount = 1, RowCount = 2 };
             list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); list.RowStyles.Add(new RowStyle(SizeType.AutoSize)); list.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             listCard.Controls.Add(list);
-            count = Caption("术语数量 · 0", 10, true, Theme.Ink); list.Controls.Add(count, 0, 0);
+            count = Caption(I18n.T("术语数量 · 0"), 10, true, Theme.Ink); list.Controls.Add(count, 0, 0);
             grid = new DataGridView { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false,
                 AllowUserToDeleteRows = false, AllowUserToResizeRows = false, RowHeadersVisible = false,
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false, AutoGenerateColumns = false,
@@ -370,20 +395,20 @@ namespace BabelDOC
             grid.DefaultCellStyle.SelectionBackColor = Theme.AccentPale; grid.DefaultCellStyle.SelectionForeColor = Theme.Ink;
             grid.ColumnHeadersDefaultCellStyle.BackColor = Theme.Header; grid.ColumnHeadersDefaultCellStyle.ForeColor = Theme.Ink;
             grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Theme.Header; grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = Theme.Ink;
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "英文", DataPropertyName = "en", FillWeight = 42 });
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "中文", DataPropertyName = "zh", FillWeight = 36 });
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "来源", DataPropertyName = "origin", AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = I18n.T("英文"), DataPropertyName = "en", FillWeight = 42 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = I18n.T("中文"), DataPropertyName = "zh", FillWeight = 36 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = I18n.T("来源"), DataPropertyName = "origin", AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells });
             list.Controls.Add(grid, 0, 1);
             TableLayoutPanel editor = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, BackColor = Theme.White, ColumnCount = 1 };
             editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); editCard.Controls.Add(editor);
-            Row(editor, Caption("术语编辑", 13, true, Theme.Ink));
-            origin = Caption("新增术语", 9, false, Theme.Muted); Row(editor, origin);
-            Row(editor, Caption("英文术语", 10, true, Theme.Ink)); english = Entry(); Row(editor, english);
-            Row(editor, new Panel { Height = 12 }); Row(editor, Caption("中文译法", 10, true, Theme.Ink)); chinese = Entry(); Row(editor, chinese);
+            Row(editor, Caption(I18n.T("术语编辑"), 13, true, Theme.Ink));
+            origin = Caption(I18n.T("新增术语"), 9, false, Theme.Muted); Row(editor, origin);
+            Row(editor, Caption(I18n.T("英文术语"), 10, true, Theme.Ink)); english = Entry(); Row(editor, english);
+            Row(editor, new Panel { Height = 12 }); Row(editor, Caption(I18n.T("中文译法"), 10, true, Theme.Ink)); chinese = Entry(); Row(editor, chinese);
             Row(editor, new Panel { Height = 16 });
-            save = MainForm.ButtonOf("保存术语", true); save.Dock = DockStyle.Fill; save.Margin = new Padding(0, 0, 0, 8); Row(editor, save);
-            delete = MainForm.ButtonOf("删除术语", false); delete.Dock = DockStyle.Fill; delete.Margin = Padding.Empty; Row(editor, delete);
-            Row(editor, new Panel { Height = 12 }); state = Caption("正在加载…", 9, false, Theme.Muted); Row(editor, state);
+            save = MainForm.ButtonOf(I18n.T("保存术语"), true); save.Dock = DockStyle.Fill; save.Margin = new Padding(0, 0, 0, 8); Row(editor, save);
+            delete = MainForm.ButtonOf(I18n.T("删除术语"), false); delete.Dock = DockStyle.Fill; delete.Margin = Padding.Empty; Row(editor, delete);
+            Row(editor, new Panel { Height = 12 }); state = Caption(I18n.T("正在加载…"), 9, false, Theme.Muted); Row(editor, state);
             grid.SelectionChanged += delegate { if (!binding) ReadSelection(); };
             add.Click += delegate { NewEntry(); }; refresh.Click += delegate { Request(new { action = "list" }, 0, null, null); };
             save.Click += delegate { SaveEntry(); }; delete.Click += delegate { DeleteEntry(); };
@@ -395,7 +420,7 @@ namespace BabelDOC
             TermRow row = grid.SelectedRows.Count > 0 ? grid.SelectedRows[0].DataBoundItem as TermRow : null;
             editingId = row == null ? 0 : row.id;
             english.Text = row == null ? "" : row.en ?? ""; chinese.Text = row == null ? "" : row.zh ?? "";
-            origin.Text = row == null ? "新增术语" : "来源 · " + (row.origin ?? "未知");
+            origin.Text = row == null ? I18n.T("新增术语") : I18n.T("来源 · ") + (row.origin ?? I18n.T("未知"));
             delete.Enabled = !busy && editingId != 0;
         }
         void Render(int preferred, string en, string zh)
@@ -422,24 +447,24 @@ namespace BabelDOC
                 }
             }
             finally { binding = false; }
-            count.Text = "术语数量 · " + (q.Length == 0 ? rows.Length.ToString() : visible.Count + " / " + rows.Length);
+            count.Text = I18n.T("术语数量 · ") + (q.Length == 0 ? rows.Length.ToString() : visible.Count + " / " + rows.Length);
             ReadSelection();
         }
         void NewEntry()
         {
             binding = true; grid.ClearSelection(); grid.CurrentCell = null; binding = false;
-            editingId = 0; english.Clear(); chinese.Clear(); origin.Text = "新增术语"; delete.Enabled = false; english.Focus();
+            editingId = 0; english.Clear(); chinese.Clear(); origin.Text = I18n.T("新增术语"); delete.Enabled = false; english.Focus();
         }
         void SaveEntry()
         {
             string en = english.Text.Trim(), zh = chinese.Text.Trim();
-            if (en.Length == 0 || zh.Length == 0) { MessageBox.Show(this, "请填写英文术语和中文译法。", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (en.Length == 0 || zh.Length == 0) { MessageBox.Show(this, I18n.T("请填写英文术语和中文译法。"), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             Request(new { action = "save", id = editingId, en = en, zh = zh }, editingId, en, zh);
         }
         void DeleteEntry()
         {
             if (editingId == 0) return;
-            if (MessageBox.Show(this, "确定删除选中的术语及其译法？", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+            if (MessageBox.Show(this, I18n.T("确定删除选中的术语及其译法？"), Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
                 Request(new { action = "delete", id = editingId }, 0, null, null);
         }
         void SetBusy(bool value)
@@ -450,29 +475,29 @@ namespace BabelDOC
         void Request(object payload, int preferred, string en, string zh)
         {
             if (busy) return;
-            SetBusy(true); state.Text = "正在读取术语库…";
+            SetBusy(true); state.Text = I18n.T("正在读取术语库…");
             ThreadPool.QueueUserWorkItem(delegate {
                 TermsReply reply = null; string error = null;
-                try { reply = CallBackend(payload); if (reply == null) error = "术语库返回为空。"; else if (!String.IsNullOrEmpty(reply.error)) error = reply.error; }
+                try { reply = CallBackend(payload); if (reply == null) error = I18n.T("术语库返回为空。"); else if (!String.IsNullOrEmpty(reply.error)) error = reply.error; }
                 catch (Exception ex) { error = ex.Message; }
                 try
                 {
                     if (!IsDisposed && IsHandleCreated) BeginInvoke((MethodInvoker)delegate {
                         SetBusy(false);
-                        if (error != null) { state.Text = "操作失败。"; MessageBox.Show(this, error, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-                        rows = reply.rows ?? new TermRow[0];
+                        if (error != null) { state.Text = I18n.T("操作失败。"); MessageBox.Show(this, I18n.T(error), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+                        rows = reply.rows ?? new TermRow[0];foreach(var item in rows)item.origin=I18n.T(item.origin);
                         if (en != null) { preferred = 0; if (search.Text.Length > 0) search.Clear(); }
-                        Render(preferred, en, zh); state.Text = "术语库已更新。";
+                        Render(preferred, en, zh); state.Text = I18n.T("术语库已更新。");
                     });
                 }
                 catch (InvalidOperationException) { }
             });
         }
-        static TermsReply CallBackend(object payload)
+        internal static TermsReply CallBackend(object payload)
         {
             string home = AppDomain.CurrentDomain.BaseDirectory;
             string python = Path.Combine(home, ".venv", "Scripts", "python.exe");
-            if (!File.Exists(python) || !File.Exists(Path.Combine(home, "terms.py"))) throw new IOException("未找到术语库运行环境。");
+            if (!File.Exists(python) || !File.Exists(Path.Combine(home, "terms.py"))) throw new IOException(I18n.T("未找到术语库运行环境。"));
             JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16777216 };
             ProcessStartInfo si = new ProcessStartInfo { FileName = python, Arguments = "-B terms.py", WorkingDirectory = home,
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -487,9 +512,9 @@ namespace BabelDOC
                 p.Start();
                 var output = p.StandardOutput.ReadToEndAsync(); var errors = p.StandardError.ReadToEndAsync();
                 using (StreamWriter writer = new StreamWriter(p.StandardInput.BaseStream, new UTF8Encoding(false))) writer.WriteLine(json.Serialize(payload));
-                if (!p.WaitForExit(20000)) { try { p.Kill(); } catch { } throw new TimeoutException("术语库响应超时。"); }
-                if (!output.Wait(5000) || !errors.Wait(5000)) throw new IOException("术语库输出读取超时。");
-                if (p.ExitCode != 0) throw new IOException("术语库进程失败，退出码 " + p.ExitCode + "。");
+                if (!p.WaitForExit(20000)) { try { p.Kill(); } catch { } throw new TimeoutException(I18n.T("术语库响应超时。")); }
+                if (!output.Wait(5000) || !errors.Wait(5000)) throw new IOException(I18n.T("术语库输出读取超时。"));
+                if (p.ExitCode != 0) throw new IOException(I18n.T("术语库进程失败，退出码 ") + p.ExitCode + "。");
                 return json.Deserialize<TermsReply>(output.Result.Trim());
             }
         }
@@ -508,7 +533,7 @@ namespace BabelDOC
             FileName = "";
             DoubleBuffered = true; ResizeRedraw = true;
             AllowDrop = true; TabStop = true; Cursor = Cursors.Hand;
-            AccessibleRole = AccessibleRole.PushButton; AccessibleName = "拖入或选择一个 PDF 文件";
+            AccessibleRole = AccessibleRole.PushButton; AccessibleName = I18n.T("拖入或选择一个 PDF 文件");
             Dock = DockStyle.Top; Height = 160; Margin = new Padding(0,0,0,14);
             BackColor = Theme.White;
         }
@@ -521,7 +546,7 @@ namespace BabelDOC
         protected override void OnClick(EventArgs e)
         {
             base.OnClick(e);
-            using (OpenFileDialog d = new OpenFileDialog { Filter = "PDF 文档 (*.pdf)|*.pdf" })
+            using (OpenFileDialog d = new OpenFileDialog { Filter = I18n.T("PDF 文档 (*.pdf)|*.pdf") })
                 if (d.ShowDialog(this) == DialogResult.OK) Choose(d.FileName);
         }
         protected override void OnKeyDown(KeyEventArgs e)
@@ -588,15 +613,15 @@ namespace BabelDOC
                 }
             }
             g.Restore(saved);
-            string title=drag<0 ? "一次只能拖入一个 PDF 文件" : drag>0 ? (loaded ? "松开以替换文档" : "松开以添加文档") : loaded ? Path.GetFileName(FileName) : "将 PDF 拖到这里";
-            string hint=drag<0 ? "请从文件夹中选择单个 PDF" : drag>0 ? "添加后可设置翻译选项" : !Enabled ? "正在处理文档" : loaded ? "点击或拖入其他 PDF 更换文件" : "也可以点击此处选择文件";
+            string title=drag<0 ? I18n.T("一次只能拖入一个 PDF 文件") : drag>0 ? (loaded ? I18n.T("松开以替换文档") : I18n.T("松开以添加文档")) : loaded ? Path.GetFileName(FileName) : I18n.T("将 PDF 拖到这里");
+            string hint=drag<0 ? I18n.T("请从文件夹中选择单个 PDF") : drag>0 ? I18n.T("添加后可设置翻译选项") : !Enabled ? I18n.T("正在处理文档") : loaded ? I18n.T("点击或拖入其他 PDF 更换文件") : I18n.T("也可以点击此处选择文件");
             TextFormatFlags flags=TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix;
             using(Font f=Theme.Font(12,FontStyle.Bold)) TextRenderer.DrawText(g,title,f,new Rectangle((int)(14*s),cy-(int)(6*s),Width-(int)(28*s),(int)(29*s)),drag!=0 ? accent : Theme.Ink,flags);
             using(Font f=Theme.Font(9,FontStyle.Regular)) TextRenderer.DrawText(g,hint,f,new Rectangle(0,cy+(int)(24*s),Width,(int)(24*s)),Theme.Muted,flags);
         }
     }
 
-    class MainForm : Form
+    partial class MainForm : Form
     {
         PdfDrop fileBox;
         TextBox outputBox, pagesBox, urlBox, modelBox, keyBox;
@@ -606,7 +631,7 @@ namespace BabelDOC
         {
             ComboBox box = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
             StyleCombo(box);
-            box.Items.AddRange(new object[] { "英文", "中文（简体）" });
+            box.Items.AddRange(new object[] { I18n.T("英文"), I18n.T("中文（简体）") });
             box.SelectedIndex = index;
             return box;
         }
@@ -636,7 +661,7 @@ namespace BabelDOC
         public MainForm()
         {
             SuspendLayout();
-            Text = "奶蛙文献翻译";
+            Text = I18n.T("奶蛙PDF文献翻译");
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Font = Theme.Font(10, FontStyle.Regular);
             ForeColor = Theme.Ink;
@@ -656,18 +681,22 @@ namespace BabelDOC
             BrandBar brand = new BrandBar(); brand.Dock = DockStyle.Fill; brand.Margin = Padding.Empty; root.Controls.Add(brand, 0, 0);
             FlowLayoutPanel nav = new FlowLayoutPanel(); nav.Dock = DockStyle.Fill; nav.BackColor = Theme.White;
             nav.Padding = new Padding(18, 4, 0, 0); nav.WrapContents = false; nav.Margin = Padding.Empty;
-            taskNav = ButtonOf("翻译任务", false); settingsNav = ButtonOf("服务设置", false);
-            termsNav = ButtonOf("学术词库", false); termsNav.Width = 130; termsNav.Height = 36;
+            taskNav = ButtonOf(I18n.T("翻译任务"), false); settingsNav = ButtonOf(I18n.T("⚙  设置"), false);
+            termsNav = ButtonOf(I18n.T("学术词库"), false); termsNav.Width = 130; termsNav.Height = 36;
             termsNav.Click += delegate { using (TermsForm form = new TermsForm()) form.ShowDialog(this); };
-            taskNav.Width = 110; settingsNav.Width = 110; taskNav.Height = 36; settingsNav.Height = 36;
+            taskNav.Width = 135; settingsNav.Width = 110; taskNav.Height = 36; settingsNav.Height = 36;
             taskNav.Click += delegate { ShowPage(false); }; settingsNav.Click += delegate { ShowPage(true); };
-            nav.Controls.Add(taskNav); nav.Controls.Add(settingsNav); nav.Controls.Add(termsNav); root.Controls.Add(nav, 0, 1);
+            nav.Controls.Add(taskNav); taskNav.BackColor=Theme.AccentPale;topNav=nav;
+            settingsNav.Anchor=AnchorStyles.Right|AnchorStyles.Top;
+            settingsNav.Location=new Point(brand.Width-134,22);brand.Controls.Add(settingsNav);
+             nav.Controls.Add(termsNav); root.Controls.Add(nav, 0, 1);
             Panel pages = new Panel(); pages.Dock = DockStyle.Fill; pages.Margin = Padding.Empty; root.Controls.Add(pages, 0, 2);
             taskPage = new Panel(); taskPage.Dock = DockStyle.Fill; taskPage.Padding = new Padding(18); BuildTask(); pages.Controls.Add(taskPage);
-            settingsPage = new Panel(); settingsPage.Dock = DockStyle.Fill; settingsPage.Padding = new Padding(18); BuildSettings(); pages.Controls.Add(settingsPage);
-            string warning; Settings config = Settings.Load(out warning);
-            urlBox.Text = config.Url; modelBox.Text = config.Model; keyBox.Text = config.Key;
-            glossaryBox.Checked = config.Glossary; codexBox.Checked = config.UseCodex; UpdateServiceMode();
+            settingsPage = new Panel(); settingsPage.Dock = DockStyle.Fill; settingsPage.Padding = Padding.Empty; BuildSettings(); pages.Controls.Add(settingsPage);
+            string warning; config = Settings.Load(out warning);
+            LoadOptions();
+            Shown+=delegate{if(prefs.Updates)CheckUpdates(false);};
+            FormClosed+=delegate{InstallPending();};
             ShowPage(false);
             if (warning.Length > 0) Append(warning);
             FormClosing += OnClosing;
@@ -720,8 +749,8 @@ namespace BabelDOC
         {
             TableLayoutPanel r = new TableLayoutPanel(); r.Dock = DockStyle.Fill; r.AutoSize = true; r.ColumnCount = 2;
             r.BackColor = Theme.White;
-            r.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); r.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 82));
-            r.Margin = Padding.Empty; browse.Width = 76; browse.Height = 30; browse.Margin = new Padding(6, 0, 0, 0);
+            r.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); r.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 102));
+            r.Margin = Padding.Empty; browse.Width = 96; browse.Height = 30; browse.Margin = new Padding(6, 0, 0, 0);
             r.Controls.Add(box, 0, 0); r.Controls.Add(browse, 1, 0); return r;
         }
         void BuildTask()
@@ -736,14 +765,14 @@ namespace BabelDOC
             fileBox = new PdfDrop(delegate(string path) {
                 if (String.IsNullOrWhiteSpace(outputBox.Text) || String.Equals(outputBox.Text,autoFolder,StringComparison.OrdinalIgnoreCase))
                 {
-                    autoFolder=Path.Combine(Path.GetDirectoryName(path),"奶蛙文献翻译_译文");
+                    autoFolder=Path.Combine(Path.GetDirectoryName(path),I18n.T("奶蛙文献翻译_译文"));
                     outputBox.Text=autoFolder;
                 }
             });
             Add(t,fileBox);
-            outputBox = Input(""); Button folder = ButtonOf("浏览…", false);
-            folder.Click += delegate { using (FolderBrowserDialog d = new FolderBrowserDialog()) { d.Description = "选择输出文件夹"; if (Directory.Exists(outputBox.Text)) d.SelectedPath = outputBox.Text; if (d.ShowDialog(this) == DialogResult.OK) outputBox.Text = d.SelectedPath; } };
-            Field(t, "输出文件夹", BrowseRow(outputBox, folder));
+            outputBox = Input(""); Button folder = ButtonOf(I18n.T("浏览…"), false);
+            folder.Click += delegate { using (FolderBrowserDialog d = new FolderBrowserDialog()) { d.Description = I18n.T("选择输出文件夹"); if (Directory.Exists(outputBox.Text)) d.SelectedPath = outputBox.Text; if (d.ShowDialog(this) == DialogResult.OK) outputBox.Text = d.SelectedPath; } };
+            Field(t, I18n.T("输出文件夹"), BrowseRow(outputBox, folder));
             TableLayoutPanel langs = new TableLayoutPanel(); langs.Dock = DockStyle.Fill; langs.AutoSize = true; langs.ColumnCount = 2; langs.Margin = Padding.Empty;
             langs.BackColor = Theme.White;
             langs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); langs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -751,20 +780,20 @@ namespace BabelDOC
             fromBox = Language(0); toBox = Language(1);
             fromBox.SelectedIndexChanged += delegate { toBox.SelectedIndex = 1 - fromBox.SelectedIndex; };
             toBox.SelectedIndexChanged += delegate { fromBox.SelectedIndex = 1 - toBox.SelectedIndex; };
-            Add(a, LabelOf("源语言", 10, true, Theme.Ink)); Add(a, fromBox); Add(b, LabelOf("目标语言", 10, true, Theme.Ink)); Add(b, toBox);
+            Add(a, LabelOf(I18n.T("源语言"), 10, true, Theme.Ink)); Add(a, fromBox); Add(b, LabelOf(I18n.T("目标语言"), 10, true, Theme.Ink)); Add(b, toBox);
             langs.Controls.Add(a, 0, 0); langs.Controls.Add(b, 1, 0); Add(t, langs); Gap(t, 13);
             TableLayoutPanel options = new TableLayoutPanel { Dock=DockStyle.Fill, AutoSize=true, ColumnCount=2, Margin=Padding.Empty, BackColor=Theme.White };
             options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50)); options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             TableLayoutPanel range=Stack(), format=Stack(); range.Margin=a.Margin; format.Margin=b.Margin;
-            pagesBox = Input(""); Add(range,LabelOf("页码（留空为全部）",10,true,Theme.Ink)); Add(range,pagesBox);
-            Add(format, LabelOf("输出模式", 10, true, Theme.Ink)); modeBox = new ComboBox(); modeBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            pagesBox = Input(""); Add(range,LabelOf(I18n.T("页码（留空为全部）"),10,true,Theme.Ink)); Add(range,pagesBox);
+            Add(format, LabelOf(I18n.T("输出模式"), 10, true, Theme.Ink)); modeBox = new ComboBox(); modeBox.DropDownStyle = ComboBoxStyle.DropDownList;
             StyleCombo(modeBox);
-            modeBox.Dock = DockStyle.Fill; modeBox.Items.AddRange(new object[] { "双语和纯译文", "仅纯译文", "仅双语" }); modeBox.SelectedIndex = 0; Add(format, modeBox);
+            modeBox.Dock = DockStyle.Fill; modeBox.Items.AddRange(new object[] { I18n.T("双语和纯译文"), I18n.T("仅纯译文"), I18n.T("仅双语") }); modeBox.SelectedIndex = 0; Add(format, modeBox);
             options.Controls.Add(range,0,0); options.Controls.Add(format,1,0); Add(t,options);
-            Gap(t, 10); Add(t, LabelOf("翻译完成后自动检查残留英文，发现疑似内容时请查看运行日志。", 9, false, Theme.Muted));
+
             Gap(t, 17); FlowLayoutPanel actions = new FlowLayoutPanel(); actions.AutoSize = true; actions.Dock = DockStyle.Fill; actions.WrapContents = true; actions.Margin = Padding.Empty;
             actions.BackColor = Theme.White;
-            start = ButtonOf("开始翻译", true); cancel = ButtonOf("取消", false); open = ButtonOf("打开结果目录", false); open.Width = 120; cancel.Enabled = false;
+            start = ButtonOf(I18n.T("开始翻译"), true); cancel = ButtonOf(I18n.T("取消"), false); open = ButtonOf(I18n.T("打开结果目录"), false); start.Width=128;open.Width = 132; cancel.Enabled = false;
             start.Click += delegate { StartWork(false); }; cancel.Click += delegate { CancelWork(); }; open.Click += delegate { OpenResults(); };
             actions.Controls.Add(start); actions.Controls.Add(cancel); actions.Controls.Add(open); Add(t, actions);
 
@@ -774,84 +803,15 @@ namespace BabelDOC
             monitor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             monitor.RowStyles.Add(new RowStyle(SizeType.AutoSize)); monitor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             monitor.RowStyles.Add(new RowStyle(SizeType.Absolute, 12)); monitor.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); monitor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            right.Controls.Add(monitor); monitor.Controls.Add(LabelOf("运行日志", 15, true, Theme.Ink), 0, 0);
-            progressLabel = LabelOf("等待任务", 9, false, Theme.Muted); monitor.Controls.Add(progressLabel, 0, 1);
+            right.Controls.Add(monitor); monitor.Controls.Add(LabelOf(I18n.T("运行日志"), 15, true, Theme.Ink), 0, 0);
+            progressLabel = LabelOf(I18n.T("等待任务"), 9, false, Theme.Muted); monitor.Controls.Add(progressLabel, 0, 1);
             progress = new RoseProgress(); progress.Dock = DockStyle.Fill; progress.Style = ProgressBarStyle.Continuous; progress.Margin = Padding.Empty; monitor.Controls.Add(progress, 0, 2);
             log = new RichTextBox(); log.ReadOnly = true; log.Dock = DockStyle.Fill; log.BorderStyle = BorderStyle.None; log.BackColor = Theme.Log;
             log.ForeColor = Theme.Ink; log.Font = Theme.Font(9, FontStyle.Regular); log.Margin = new Padding(0, 12, 0, 8); log.WordWrap = true;
-            monitor.Controls.Add(log, 0, 3); Button clear = ButtonOf("清空日志", false); clear.AutoSize = true; clear.MinimumSize = new Size(110,36); clear.Click += delegate { log.Clear(); }; monitor.Controls.Add(clear, 0, 4);
-            Append("就绪。选择 PDF 后开始翻译。页码示例 1,3-5。");
+            monitor.Controls.Add(log, 0, 3); Button clear = ButtonOf(I18n.T("清空日志"), false); clear.AutoSize = true; clear.MinimumSize = new Size(110,36); clear.Click += delegate { log.Clear(); }; monitor.Controls.Add(clear, 0, 4);
+            Append(I18n.T("就绪。选择 PDF 后开始翻译。页码示例 1,3-5。"));
         }
 
-        void BuildSettings()
-        {
-            Panel scroll = new Panel(); scroll.Dock = DockStyle.Fill; scroll.AutoScroll = true; settingsPage.Controls.Add(scroll);
-            Card card = new Card(); card.Dock = DockStyle.Top; card.AutoSize = true; card.AutoSizeMode = AutoSizeMode.GrowAndShrink; scroll.Controls.Add(card);
-            TableLayoutPanel t = Stack(); card.Controls.Add(t);
-            Add(t, LabelOf("翻译服务设置", 15, true, Theme.Ink));
-            codexBox = new CheckBox(); codexBox.Text = "使用本机 Codex 订阅"; codexBox.AutoSize = true;
-            codexBox.MinimumSize = new Size(0, 34); codexBox.UseVisualStyleBackColor = true;
-            codexBox.Checked = true; codexBox.Margin = new Padding(0, 4, 0, 6); Add(t, codexBox);
-            Add(t, LabelOf("Codex 会接收待译文本并消耗订阅额度。取消勾选可使用原 API 设置。", 9, false, Theme.Muted)); Gap(t, 10);
-            glossaryBox = new CheckBox { Text = "自动收录新术语", AutoSize = true, MinimumSize = new Size(0, 34), UseVisualStyleBackColor = true, Margin = new Padding(0, 4, 0, 6) };
-            Add(t, glossaryBox);
-            Add(t, LabelOf("关闭时仍查本地术语库。开启后额外请求提取并自动收录新词，已有译法优先。", 9, false, Theme.Muted)); Gap(t, 10);
-            Add(t, LabelOf("兼容 API", 12, true, Theme.Ink));
-            urlBox = Input(""); Field(t, "Base URL", urlBox);
-            modelBox = Input(""); Field(t, "模型名称", modelBox);
-            keyBox = Input(""); keyBox.UseSystemPasswordChar = true; Field(t, "API 密钥", keyBox);
-            Add(t, LabelOf("密钥通过 Windows 当前用户加密保存。", 9, false, Theme.Muted));
-            Add(t, LabelOf("使用远程 API 会将待译文本发送给服务商，可能产生费用。", 9, false, Theme.Muted));
-            Add(t, LabelOf("费用按服务商规则计算。请先核对额度，测试连接也会发送简短请求。", 9, false, Theme.Muted));
-            Add(t, LabelOf("外部 API 默认使用节省模式，实际费用以服务商账单为准。", 9, false, Theme.Muted)); Gap(t, 13);
-            FlowLayoutPanel actions = new FlowLayoutPanel(); actions.AutoSize = true; actions.Dock = DockStyle.Fill; actions.Margin = Padding.Empty;
-            actions.BackColor = Theme.White;
-            save = ButtonOf("保存设置", true); test = ButtonOf("测试连接", false);
-            save.Click += delegate { SaveSettings(); }; test.Click += delegate { if (active != null && testing) CancelWork(); else StartWork(true); };
-            Button keys = ButtonOf("获取 OpenAI 密钥", false); keys.Width = 160;
-            keys.Click += delegate { Process.Start("https://platform.openai.com/api-keys"); };
-            Button billing = ButtonOf("OpenAI 额度", false); billing.Width = 140;
-            billing.Click += delegate { Process.Start("https://platform.openai.com/settings/organization/billing/overview"); };
-            actions.Controls.Add(save); actions.Controls.Add(test); actions.Controls.Add(keys); actions.Controls.Add(billing); Add(t, actions);
-            codexBox.CheckedChanged += delegate { UpdateServiceMode(); keys.Enabled = billing.Enabled = !codexBox.Checked; };
-            keys.Enabled = billing.Enabled = !codexBox.Checked;
-            Gap(t, 10); testStatus = LabelOf("尚未测试连接。", 9, false, Theme.Muted); Add(t, testStatus);
-            Gap(t, 14);
-            Add(t, new Panel { Height=1, Dock=DockStyle.Fill, BackColor=Theme.Border, Margin=new Padding(0,0,0,10) });
-            Add(t, ProjectLink("奶蛙文献翻译基于 BabelDOC 开发，感谢原项目及其贡献者。", "BabelDOC", "https://github.com/funstory-ai/BabelDOC"));
-            string repo = "";
-            try {
-                string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "project-url.txt");
-                if (File.Exists(path)) repo = File.ReadAllText(path, Encoding.UTF8).Trim();
-            } catch (IOException) {} catch (UnauthorizedAccessException) {}
-            if (Regex.IsMatch(repo, @"^https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/?$"))
-                Add(t, ProjectLink("奶蛙文献翻译 · GitHub 仓库", "GitHub 仓库", repo));
-            else
-                Add(t, LabelOf("奶蛙文献翻译 · GitHub 仓库待发布", 9, false, Theme.Muted));
-        }
-        LinkLabel ProjectLink(string text, string caption, string url)
-        {
-            LinkLabel link = new LinkLabel { Text=text, AutoSize=true, Font=Theme.Font(9, FontStyle.Regular),
-                ForeColor=Theme.Muted, LinkColor=Theme.Accent, ActiveLinkColor=Theme.Ink, VisitedLinkColor=Theme.Sage,
-                Margin=new Padding(0, 2, 0, 6), LinkArea=new LinkArea(text.IndexOf(caption,StringComparison.Ordinal),caption.Length) };
-            link.LinkClicked += delegate {
-                try { Process.Start(new ProcessStartInfo(url) { UseShellExecute=true }); link.LinkVisited=true; }
-                catch { Warn("无法打开浏览器，请访问 " + url); }
-            };
-            return link;
-        }
-        void UpdateServiceMode()
-        {
-            bool api = !codexBox.Checked;
-            urlBox.Enabled = modelBox.Enabled = keyBox.Enabled = api;
-        }
-        void ShowPage(bool settings)
-        {
-            taskPage.Visible = !settings; settingsPage.Visible = settings;
-            if (settings) settingsPage.BringToFront(); else taskPage.BringToFront();
-            taskNav.BackColor = settings ? Theme.White : Theme.AccentPale; taskNav.ForeColor = settings ? Theme.Ink : Theme.Accent;
-            settingsNav.BackColor = settings ? Theme.AccentPale : Theme.White; settingsNav.ForeColor = settings ? Theme.Accent : Theme.Ink;
-        }
         bool ValidSettings(bool show)
         {
             if (codexBox.Checked) return true;
@@ -861,7 +821,7 @@ namespace BabelDOC
                 String.IsNullOrEmpty(uri.UserInfo) && String.IsNullOrEmpty(uri.Query) && String.IsNullOrEmpty(uri.Fragment);
             if (!valid || modelBox.Text.Trim().Length == 0 || keyBox.Text.Trim().Length == 0)
             {
-                if (show) { ShowPage(true); MessageBox.Show(this, "请填写密钥、模型和有效的 Base URL。远程地址须使用 HTTPS，本机可使用 HTTP。", "API 设置", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                if (show) { ShowPage(true); SelectPane(1); MessageBox.Show(this, I18n.T("请填写密钥、模型和有效的 Base URL。远程地址须使用 HTTPS，本机可使用 HTTP。"), I18n.T("API 设置"), MessageBoxButtons.OK, MessageBoxIcon.Warning); }
                 return false;
             }
             return true;
@@ -871,10 +831,10 @@ namespace BabelDOC
             if (!ValidSettings(true)) return;
             try
             {
-                Settings s = new Settings(); s.Glossary = glossaryBox.Checked; s.UseCodex = codexBox.Checked; s.Url = urlBox.Text.Trim(); s.Model = modelBox.Text.Trim(); s.Key = keyBox.Text.Trim(); s.Save();
-                Append("服务设置已保存。"); MessageBox.Show(this, "设置已保存，API 密钥使用 Windows 当前用户加密。", "服务设置", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                prefs.CodexModel=codexModel.SelectedIndex;Settings s = config; s.Glossary = glossaryBox.Checked; s.UseCodex = codexBox.Checked; s.Url = urlBox.Text.Trim(); s.Model = modelBox.Text.Trim(); s.Key = keyBox.Text.Trim(); s.Save();
+                Append(I18n.T("服务设置已保存。")); MessageBox.Show(this, I18n.T("设置已保存，API 密钥使用 Windows 当前用户加密。"), I18n.T("服务设置"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
-            catch (Exception ex) { MessageBox.Show(this, "保存失败：" + ex.Message, "API 设置", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            catch (Exception ex) { MessageBox.Show(this, I18n.T("保存失败：") + ex.Message, I18n.T("API 设置"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
         void StartWork(bool isTest)
         {
@@ -882,20 +842,27 @@ namespace BabelDOC
             string file = fileBox.FileName, output = outputBox.Text.Trim(), pages = pagesBox.Text.Trim().Replace('，', ',');
             if (!isTest)
             {
-                if (!File.Exists(file) || !String.Equals(Path.GetExtension(file), ".pdf", StringComparison.OrdinalIgnoreCase)) { Warn("请选择存在的 PDF 文件。"); return; }
-                if (output.Length == 0) { Warn("请选择输出文件夹。"); return; }
-                if (fromBox.Text.Trim().Length == 0 || toBox.Text.Trim().Length == 0) { Warn("请填写源语言和目标语言。"); return; }
-                if (pages.Length > 0 && !Regex.IsMatch(pages, @"^\s*[1-9]\d*(\s*-\s*[1-9]\d*)?(\s*,\s*[1-9]\d*(\s*-\s*[1-9]\d*)?)*\s*$")) { Warn("页码格式示例为 1,3-5，留空表示全部页。"); return; }
-                try { Directory.CreateDirectory(output); } catch (Exception ex) { Warn("无法创建输出文件夹：" + ex.Message); return; }
+                if (!File.Exists(file) || !String.Equals(Path.GetExtension(file), ".pdf", StringComparison.OrdinalIgnoreCase)) { Warn(I18n.T("请选择存在的 PDF 文件。")); return; }
+                if(output.Length==0 && File.Exists(file)){
+                    output=Path.Combine(Path.GetDirectoryName(file),I18n.T("奶蛙文献翻译_译文"));outputBox.Text=output;
+                }
+                if (output.Length == 0) { Warn(I18n.T("请选择输出文件夹。")); return; }
+                if (fromBox.Text.Trim().Length == 0 || toBox.Text.Trim().Length == 0) { Warn(I18n.T("请填写源语言和目标语言。")); return; }
+                if (pages.Length > 0 && !Regex.IsMatch(pages, @"^\s*[1-9]\d*(\s*-\s*[1-9]\d*)?(\s*,\s*[1-9]\d*(\s*-\s*[1-9]\d*)?)*\s*$")) { Warn(I18n.T("页码格式示例为 1,3-5，留空表示全部页。")); return; }
+                try { Directory.CreateDirectory(output); } catch (Exception ex) { Warn(I18n.T("无法创建输出文件夹：") + ex.Message); return; }
             }
             string home = AppDomain.CurrentDomain.BaseDirectory;
             string python = Path.Combine(home, ".venv", "Scripts", "python.exe");
-            if (!File.Exists(python) || !File.Exists(Path.Combine(home, "worker.py"))) { Warn("未找到运行环境或 worker.py，请检查部署目录。"); return; }
+            if (!File.Exists(python) || !File.Exists(Path.Combine(home, "worker.py"))) { Warn(I18n.T("未找到运行环境或 worker.py，请检查部署目录。")); return; }
             Process p = new Process(); ProcessStartInfo si = new ProcessStartInfo();
             si.FileName = python; si.Arguments = "-u worker.py " + (isTest ? "test" : "translate"); si.WorkingDirectory = home;
             si.UseShellExecute = false; si.CreateNoWindow = true; si.RedirectStandardOutput = true; si.RedirectStandardError = true;
             si.StandardOutputEncoding = Encoding.UTF8; si.StandardErrorEncoding = Encoding.UTF8;
             si.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8"; si.EnvironmentVariables["PYTHONUTF8"] = "1";
+            si.EnvironmentVariables["BD_AUTO_MODEL"]=codexModel.SelectedIndex==1?"1":"0";
+            si.EnvironmentVariables["BD_LOCAL"]=prefs.Local?"1":"0";
+            si.EnvironmentVariables["BD_CHECK"]=prefs.Check?"1":"0";
+            si.EnvironmentVariables["BD_COMPACT"]=prefs.Compact?"1":"0";
             si.EnvironmentVariables["BD_GLOSSARY"] = glossaryBox.Checked ? "1" : "0"; si.EnvironmentVariables["BD_CODEX"] = codexBox.Checked ? "1" : "0";
             si.EnvironmentVariables["BD_KEY"] = codexBox.Checked ? "" : keyBox.Text.Trim(); si.EnvironmentVariables["BD_URL"] = urlBox.Text.Trim(); si.EnvironmentVariables["BD_MODEL"] = modelBox.Text.Trim();
             si.EnvironmentVariables["BD_FILE"] = file; si.EnvironmentVariables["BD_OUTPUT"] = output;
@@ -907,24 +874,26 @@ namespace BabelDOC
             p.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e) { if (e.Data != null) PostLine(e.Data); };
             string taskDir;
             try { taskDir = TaskDirectory.Create(); }
-            catch (Exception ex) { p.Dispose(); currentSecret = ""; Warn("无法建立独立临时目录：" + ex.Message); return; }
+            catch (Exception ex) { p.Dispose(); currentSecret = ""; Warn(I18n.T("无法建立独立临时目录：") + ex.Message); return; }
             bool started = false;
             try
             {
                 si.EnvironmentVariables["BD_TASK_DIR"] = taskDir;
                 si.EnvironmentVariables["TMP"] = taskDir; si.EnvironmentVariables["TEMP"] = taskDir; si.EnvironmentVariables["TMPDIR"] = taskDir;
+                File.WriteAllText(Path.Combine(taskDir,".running"),"");
+                bool remove=prefs.Cleanup;
                 p.Start(); started = true; active = p; testing = isTest; cancelling = false;
                 p.BeginOutputReadLine(); p.BeginErrorReadLine();
-                progress.Value = 0; progress.Style = ProgressBarStyle.Marquee; progressLabel.Text = isTest ? "正在测试连接…" : "正在翻译…";
-                if (isTest) testStatus.Text = "正在发送测试请求…";
-                fileBox.Enabled = isTest; start.Enabled = false; cancel.Enabled = !isTest; save.Enabled = false; test.Text = isTest ? "取消测试" : "测试连接"; test.Enabled = isTest;
-                Append(isTest ? "开始测试连接。" : "开始翻译。");
+                progress.Value = 0; progress.Style = ProgressBarStyle.Marquee; progressLabel.Text = isTest ? I18n.T("正在测试连接…") : I18n.T("正在翻译…");
+                if (isTest) testStatus.Text = I18n.T("正在发送测试请求…");
+                outputBox.Enabled=pagesBox.Enabled=modeBox.Enabled=fromBox.Enabled=toBox.Enabled=isTest;fileBox.Enabled = isTest; start.Enabled = false; cancel.Enabled = !isTest; save.Enabled = false; test.Text = isTest ? I18n.T("取消测试") : I18n.T("测试连接"); test.Enabled = isTest;
+                Append(isTest ? I18n.T("开始测试连接。") : I18n.T("开始翻译。"));
                 Thread waiter = new Thread(delegate() {
                     int code = -1;
                     bool exited = false;
                     try { p.WaitForExit(); code = p.ExitCode; exited = true; }
                     catch { try { exited = p.HasExited; } catch { } }
-                    if (exited) CleanTask(taskDir); else PostCleanupWarning(taskDir, "无法确认进程已退出");
+                    if (exited) {try{File.Delete(Path.Combine(taskDir,".running"));}catch{} if(remove)CleanTask(taskDir);} else PostCleanupWarning(taskDir, I18n.T("无法确认进程已退出"));
                     PostFinish(p, code);
                 });
                 waiter.IsBackground = true; waiter.Start();
@@ -935,13 +904,13 @@ namespace BabelDOC
                 ThreadPool.QueueUserWorkItem(delegate {
                     try
                     {
-                        if (started && !p.HasExited) { p.Kill(); if (!p.WaitForExit(10000)) { PostCleanupWarning(taskDir, "进程仍在运行"); return; } }
+                        if (started && !p.HasExited) { p.Kill(); if (!p.WaitForExit(10000)) { PostCleanupWarning(taskDir, I18n.T("进程仍在运行")); return; } }
                         CleanTask(taskDir);
                     }
                     catch (Exception err) { PostCleanupWarning(taskDir, err.Message); }
                     finally { p.Dispose(); }
                 });
-                if (isTest) testStatus.Text = "无法启动连接测试。"; Warn("启动失败：" + ex.Message);
+                if (isTest) testStatus.Text = I18n.T("无法启动连接测试。"); Warn(I18n.T("启动失败：") + ex.Message);
             }
         }
         void CleanTask(string taskDir)
@@ -954,8 +923,8 @@ namespace BabelDOC
             try
             {
                 if (!IsDisposed && IsHandleCreated) BeginInvoke((MethodInvoker)delegate {
-                    string message = "临时目录清理失败，请手动检查：" + taskDir + "（" + error + "）";
-                    Append(message); MessageBox.Show(this, message, "临时文件清理", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    string message = I18n.T("临时目录清理失败，请手动检查：") + taskDir + "（" + error + "）";
+                    Append(message); MessageBox.Show(this, message, I18n.T("临时文件清理"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 });
             }
             catch (InvalidOperationException) { }
@@ -971,11 +940,12 @@ namespace BabelDOC
         void Append(string line)
         {
             if (log == null) return;
-            if (currentSecret.Length > 0) line = line.Replace(currentSecret, "[已隐藏]");
+            if (currentSecret.Length > 0) line = line.Replace(currentSecret, I18n.T("[已隐藏]"));
             line = Regex.Replace(line, @"\x1B\[[0-?]*[ -/]*[@-~]", "");
+            line=I18n.Log(line);
             bool usage = Regex.IsMatch(line, @"(?i)(\busage\b|\btokens?\b|用量|输入量|输出量|消耗|计费)");
             int offset = log.TextLength;
-            log.AppendText("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + (usage ? "【用量】" : "") + line + Environment.NewLine);
+            log.AppendText("[" + DateTime.Now.ToString("HH:mm:ss") + "] " + (usage ? I18n.T("【用量】") : "") + line + Environment.NewLine);
             if (usage)
             {
                 log.Select(offset, log.TextLength - offset); log.SelectionColor = Theme.Accent;
@@ -985,25 +955,37 @@ namespace BabelDOC
             log.SelectionStart = log.TextLength; log.ScrollToCaret();
             Match m = Regex.Match(line, @"(?<!\d)(\d{1,3}(?:\.\d+)?)\s*%"); double pct;
             if (active != null && !testing && m.Success && Double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out pct) && pct >= 0 && pct <= 100)
-            { progress.Style = ProgressBarStyle.Continuous; progress.Value = (int)pct; progressLabel.Text = "翻译进度 " + ((int)pct).ToString() + "%"; }
+            { progress.Style = ProgressBarStyle.Continuous; progress.Value = (int)pct; progressLabel.Text = I18n.T("翻译进度 ") + ((int)pct).ToString() + "%"; }
         }
         void Finish(Process p, int code)
         {
             if (active != p) return;
             bool wasTest = testing, wasCancelled = cancelling;
-            Append(wasCancelled ? "任务已取消。" : code == 0 ? (wasTest ? "连接测试成功。" : "翻译完成。") : ("任务失败，退出码 " + code + "。"));
+            Append(wasCancelled ? I18n.T("任务已取消。") : code == 0 ? (wasTest ? I18n.T("连接测试成功。") : I18n.T("翻译完成。")) : (I18n.T("任务失败，退出码 ") + code + "。"));
             active = null; testing = false; cancelling = false; currentSecret = ""; p.Dispose();
             progress.Style = ProgressBarStyle.Continuous; progress.Value = !wasCancelled && code == 0 ? 100 : 0;
-            progressLabel.Text = wasCancelled ? "已取消" : code == 0 ? (wasTest ? "连接测试成功" : "翻译完成") : "运行失败";
-            if (wasTest) testStatus.Text = wasCancelled ? "连接测试已取消。" : code == 0 ? "连接测试成功。" : "连接测试失败，请查看翻译任务页的运行日志。";
-            fileBox.Enabled = true; start.Enabled = true; cancel.Enabled = false; save.Enabled = true; test.Enabled = true; test.Text = "测试连接";
+            progressLabel.Text = wasCancelled ? I18n.T("已取消") : code == 0 ? (wasTest ? I18n.T("连接测试成功") : I18n.T("翻译完成")) : I18n.T("运行失败");
+            if (wasTest) testStatus.Text = wasCancelled ? I18n.T("连接测试已取消。") : code == 0 ? I18n.T("连接测试成功。") : I18n.T("连接测试失败，请查看翻译任务页的运行日志。");
+            outputBox.Enabled=pagesBox.Enabled=modeBox.Enabled=fromBox.Enabled=toBox.Enabled=true;fileBox.Enabled = true; start.Enabled = true; cancel.Enabled = false; save.Enabled = true; test.Enabled = true; test.Text = I18n.T("测试连接");
+            if(!closing&&!wasCancelled&&!wasTest&&code==0){
+                if(prefs.Notify){
+                    System.Media.SystemSounds.Asterisk.Play();
+                    if(!ContainsFocus){
+                        var tray=new NotifyIcon{Icon=Icon,Text="NaiwaPDF",Visible=true};
+                        tray.ShowBalloonTip(4000,"NaiwaPDF",I18n.T("翻译完成。"),ToolTipIcon.Info);
+                        var timer=new System.Windows.Forms.Timer{Interval=6000};
+                        timer.Tick+=delegate{timer.Dispose();tray.Dispose();};timer.Start();
+                    }
+                }
+                if(prefs.Open)OpenResults();
+            }
             if (closing) Close();
         }
         void CancelWork()
         {
             if (active == null || cancelling) return;
-            try { if (active.HasExited) { cancel.Enabled = false; test.Enabled = false; progressLabel.Text = "正在清理临时文件…"; return; } } catch (InvalidOperationException) { return; }
-            cancelling = true; cancel.Enabled = false; test.Enabled = false; progressLabel.Text = "正在取消…"; Append("正在取消任务…");
+            try { if (active.HasExited) { cancel.Enabled = false; test.Enabled = false; progressLabel.Text = I18n.T("正在清理临时文件…"); return; } } catch (InvalidOperationException) { return; }
+            cancelling = true; cancel.Enabled = false; test.Enabled = false; progressLabel.Text = I18n.T("正在取消…"); Append(I18n.T("正在取消任务…"));
             try
             {
                 ProcessStartInfo si = new ProcessStartInfo("taskkill.exe", "/PID " + active.Id + " /T /F");
@@ -1015,22 +997,16 @@ namespace BabelDOC
         void OnClosing(object sender, FormClosingEventArgs e)
         {
             if (active == null) return;
-            if (!closing && MessageBox.Show(this, "任务仍在运行。取消任务并退出？", "退出奶蛙文献翻译", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            if (!closing && MessageBox.Show(this, I18n.T("任务仍在运行。取消任务并退出？"), I18n.T("退出奶蛙文献翻译"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             { closing = true; CancelWork(); }
             e.Cancel = true;
         }
         void OpenResults()
         {
             string dir = outputBox.Text.Trim();
-            if (!Directory.Exists(dir)) { Warn("输出目录不存在，请先选择有效目录或完成翻译。"); return; }
-            try { Process.Start("explorer.exe", "\"" + dir + "\""); } catch (Exception ex) { Warn("打开目录失败：" + ex.Message); }
+            if (!Directory.Exists(dir)) { Warn(I18n.T("输出目录不存在，请先选择有效目录或完成翻译。")); return; }
+            try { Process.Start("explorer.exe", "\"" + dir + "\""); } catch (Exception ex) { Warn(I18n.T("打开目录失败：") + ex.Message); }
         }
-        void Warn(string text) { MessageBox.Show(this, text, "奶蛙文献翻译", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        void Warn(string text) { MessageBox.Show(this, I18n.T(text), I18n.T("奶蛙PDF文献翻译"), MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 }
-
-
-
-
-
-
