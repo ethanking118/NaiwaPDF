@@ -1,0 +1,28 @@
+# Local environments and build outputs
+.venv/
+__pycache__/
+*.py[cod]
+*.exe
+*.exe.config
+*.pdb
+*.lnk
+dist/
+build/
+backup-*/
+# Private data
+.env*
+*.pem
+*.key
+settings.txt
+*.db*
+*.sqlite*
+*.pdf
+*.csv
+*.log
+*.检查.txt
+.babeldoc-*/
+*_译文/
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
