@@ -14,6 +14,8 @@ Use Windows 10 or 11 x64 with .NET Framework 4.8 and about 3 GB of free space. D
 
 ![Language and automatic update settings](settings.en.png)
 
+The mascot looks around or waves while idle, runs along the progress bar during translation, and laughs when the PDF is ready.
+
 ## Settings
 
 Set the default direction and output format under Preferences. In Glossary, matching and automatic extraction are independent. Import or export terms as UTF-8 CSV with en and zh headers. Data and privacy controls temporary files, credentials and glossary data.

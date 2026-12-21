@@ -624,6 +624,7 @@ namespace BabelDOC
     partial class MainForm : Form
     {
         PdfDrop fileBox;
+        Companion pet;
         TextBox outputBox, pagesBox, urlBox, modelBox, keyBox;
         CheckBox codexBox, glossaryBox;
         ComboBox fromBox, toBox;
@@ -798,17 +799,19 @@ namespace BabelDOC
             actions.Controls.Add(start); actions.Controls.Add(cancel); actions.Controls.Add(open); Add(t, actions);
 
             Card right = new Card(); right.Dock = DockStyle.Fill; right.Margin = Padding.Empty; grid.Controls.Add(right, 1, 0);
-            TableLayoutPanel monitor = new TableLayoutPanel(); monitor.Dock = DockStyle.Fill; monitor.ColumnCount = 1; monitor.RowCount = 5;
+            TableLayoutPanel monitor = new TableLayoutPanel(); monitor.Dock = DockStyle.Fill; monitor.ColumnCount = 1; monitor.RowCount = 6;
             monitor.BackColor = Theme.White;
             monitor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             monitor.RowStyles.Add(new RowStyle(SizeType.AutoSize)); monitor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            monitor.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
             monitor.RowStyles.Add(new RowStyle(SizeType.Absolute, 12)); monitor.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); monitor.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             right.Controls.Add(monitor); monitor.Controls.Add(LabelOf(I18n.T("运行日志"), 15, true, Theme.Ink), 0, 0);
             progressLabel = LabelOf(I18n.T("等待任务"), 9, false, Theme.Muted); monitor.Controls.Add(progressLabel, 0, 1);
-            progress = new RoseProgress(); progress.Dock = DockStyle.Fill; progress.Style = ProgressBarStyle.Continuous; progress.Margin = Padding.Empty; monitor.Controls.Add(progress, 0, 2);
+            progress = new RoseProgress(); progress.Dock = DockStyle.Fill; progress.Style = ProgressBarStyle.Continuous; progress.Margin = Padding.Empty; monitor.Controls.Add(progress, 0, 3);
+            pet = new Companion(); monitor.Controls.Add(pet, 0, 2);
             log = new RichTextBox(); log.ReadOnly = true; log.Dock = DockStyle.Fill; log.BorderStyle = BorderStyle.None; log.BackColor = Theme.Log;
             log.ForeColor = Theme.Ink; log.Font = Theme.Font(9, FontStyle.Regular); log.Margin = new Padding(0, 12, 0, 8); log.WordWrap = true;
-            monitor.Controls.Add(log, 0, 3); Button clear = ButtonOf(I18n.T("清空日志"), false); clear.AutoSize = true; clear.MinimumSize = new Size(110,36); clear.Click += delegate { log.Clear(); }; monitor.Controls.Add(clear, 0, 4);
+            monitor.Controls.Add(log, 0, 4); Button clear = ButtonOf(I18n.T("清空日志"), false); clear.AutoSize = true; clear.MinimumSize = new Size(110,36); clear.Click += delegate { log.Clear(); }; monitor.Controls.Add(clear, 0, 5);
             Append(I18n.T("就绪。选择 PDF 后开始翻译。页码示例 1,3-5。"));
         }
 
@@ -897,6 +900,7 @@ namespace BabelDOC
                     PostFinish(p, code);
                 });
                 waiter.IsBackground = true; waiter.Start();
+                if (!isTest) pet.Run();
             }
             catch (Exception ex)
             {
@@ -955,7 +959,7 @@ namespace BabelDOC
             log.SelectionStart = log.TextLength; log.ScrollToCaret();
             Match m = Regex.Match(line, @"(?<!\d)(\d{1,3}(?:\.\d+)?)\s*%"); double pct;
             if (active != null && !testing && m.Success && Double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out pct) && pct >= 0 && pct <= 100)
-            { progress.Style = ProgressBarStyle.Continuous; progress.Value = (int)pct; progressLabel.Text = I18n.T("翻译进度 ") + ((int)pct).ToString() + "%"; }
+            { progress.Style = ProgressBarStyle.Continuous; progress.Value = (int)pct; pet.Advance((int)pct); progressLabel.Text = I18n.T("翻译进度 ") + ((int)pct).ToString() + "%"; }
         }
         void Finish(Process p, int code)
         {
@@ -963,7 +967,8 @@ namespace BabelDOC
             bool wasTest = testing, wasCancelled = cancelling;
             Append(wasCancelled ? I18n.T("任务已取消。") : code == 0 ? (wasTest ? I18n.T("连接测试成功。") : I18n.T("翻译完成。")) : (I18n.T("任务失败，退出码 ") + code + "。"));
             active = null; testing = false; cancelling = false; currentSecret = ""; p.Dispose();
-            progress.Style = ProgressBarStyle.Continuous; progress.Value = !wasCancelled && code == 0 ? 100 : 0;
+            progress.Style = ProgressBarStyle.Continuous; if (!wasTest) pet.Finish(!wasCancelled && code == 0);
+            progress.Value = !wasCancelled && code == 0 ? 100 : 0;
             progressLabel.Text = wasCancelled ? I18n.T("已取消") : code == 0 ? (wasTest ? I18n.T("连接测试成功") : I18n.T("翻译完成")) : I18n.T("运行失败");
             if (wasTest) testStatus.Text = wasCancelled ? I18n.T("连接测试已取消。") : code == 0 ? I18n.T("连接测试成功。") : I18n.T("连接测试失败，请查看翻译任务页的运行日志。");
             outputBox.Enabled=pagesBox.Enabled=modeBox.Enabled=fromBox.Enabled=toBox.Enabled=true;fileBox.Enabled = true; start.Enabled = true; cancel.Enabled = false; save.Enabled = true; test.Enabled = true; test.Text = I18n.T("测试连接");

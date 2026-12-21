@@ -1,4 +1,4 @@
-﻿# 致谢与第三方组件
+# 致谢与第三方组件
 
 奶蛙文献翻译是独立开发的本地学术文献翻译工具，感谢 [BabelDOC](https://github.com/funstory-ai/BabelDOC) 项目及其贡献者。本项目与上游没有官方隶属关系。
 
@@ -7,3 +7,5 @@
 - 安装时从 PyPI 获取 [uv 0.10.8](https://pypi.org/project/uv/0.10.8/)（MIT / Apache-2.0），通过 uv 获取独立 Python 运行时和 requirements.lock 所列依赖，包括 [PyMuPDF](https://pymupdf.readthedocs.io/)。
 - 模型、字体和映射文件通过上游引擎下载。第三方组件及资源各自保留其许可和权利声明。安装器不内置上述运行时、第三方 Python 包、字体或模型。
 - Codex CLI 可选，由使用者自行安装并登录。远程模型由相应服务商提供。
+
+奶蛙角色形象、头像与动画不在本项目代码的 AGPL 授权范围内。本项目不授予这些素材的再使用权。
