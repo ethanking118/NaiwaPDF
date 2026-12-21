@@ -2,32 +2,38 @@
 
 [简体中文](README.md) | **English**
 
-NaiwaPDF (奶蛙PDF文献翻译) translates academic PDFs between English and Chinese. It uses [BabelDOC](https://github.com/funstory-ai/BabelDOC) locally to process the layout and generate translated or side-by-side PDFs. You choose the translation service.
+NaiwaPDF (奶蛙PDF文献翻译) translates academic PDFs across multiple languages. It uses [BabelDOC](https://github.com/funstory-ai/BabelDOC) locally to process the layout and generate translated or side-by-side PDFs. You choose the translation service.
 
-## Download v2.0.0
+## Download v2.0.1
 
-**[Download for Windows x64](https://github.com/ethanking118/NaiwaPDF/releases/download/v2.0.0/NaiwaPDF-Setup-2.0.0-win-x64.exe)** · [Release notes and checksums](https://github.com/ethanking118/NaiwaPDF/releases/tag/v2.0.0) · [AGPL-3.0](LICENSE)
+**[Download for Windows x64](https://github.com/ethanking118/NaiwaPDF/releases/download/v2.0.1/NaiwaPDF-Setup-2.0.1-win-x64.exe)** · [Release notes and checksums](https://github.com/ethanking118/NaiwaPDF/releases/tag/v2.0.1) · [AGPL-3.0](LICENSE)
 
 Choose **Settings → General → Interface language** to switch between English, Simplified Chinese and the system default. This does not affect translation direction. A macOS version is planned.
 
 Use Windows 10 or 11 x64 with .NET Framework 4.8 and about 3 GB of free space. Download just the EXE. The installer is unsigned. Compare its SHA-256 hash with SHA256SUMS.txt before running it. Select Install to install Python and dependencies over the internet.
 
-![Language and automatic update settings](settings.en.png)
+![Language and automatic update settings](settings.en.png?v=2.0.1)
 
 The mascot looks around or waves while idle, runs along the progress bar during translation, and laughs when the PDF is ready.
 
 ## Settings
 
-Set the default direction and output format under Preferences. In Glossary, matching and automatic extraction are independent. Import or export terms as UTF-8 CSV with en and zh headers. Data and privacy controls temporary files, credentials and glossary data.
+Set the default target language and output format under Preferences. In Glossary, matching and automatic extraction are independent. Import or export terms as UTF-8 CSV with en and zh headers. Data and privacy controls temporary files, credentials and glossary data.
 
 By default, the app checks GitHub for stable releases at startup. Newer versions download automatically, are verified and install on exit. Disable this in General or check manually in About.
+
+## Languages and pages
+
+The source language is detected automatically. Choose from 37 target presets, including Traditional Chinese for Taiwan and Hong Kong, Japanese, Korean, French, Russian, Portuguese and Vietnamese. For a custom target, enter a Windows-recognized language code in Settings → Translation preferences, such as is, ga or es-MX. Complex scripts including Arabic, Hebrew, Persian, Hindi and Thai are currently unsupported. Model and font support varies by language. The glossary applies only to English and Simplified Chinese.
+
+![Translation workspace](preview.en.png?v=2.0.1)
 
 ## Try one page
 
 1. In Settings → Services, choose a service, save and test. Testing sends a short request.
-2. In Translation, drop a PDF with selectable text into the dashed area. Choose the language direction.
-3. Enter 1 for the page range and select Bilingual only for side-by-side output. Page numbers include the cover.
-4. Check terminology, numbers, equations and tables. Leave the range empty for the whole document or enter a range such as 1,3-5.
+2. In Translation, drop a PDF with selectable text into the dashed area. Choose the target language.
+3. Click the page count, enter 1 and apply and select Bilingual only for side-by-side output. Page numbers include the cover.
+4. Check terminology, numbers, equations and tables. The default shows all pages, such as 26 of 26. Click the count to apply a range such as 1,3,8-15 or restore all pages.
 
 | Service | Setup | Usage |
 | --- | --- | --- |

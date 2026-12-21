@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 & (Join-Path $root 'build.ps1') -SkipShortcut
 [void][IO.Directory]::CreateDirectory($OutputDirectory)
-$target=Join-Path $OutputDirectory 'NaiwaPDF-Setup-2.0.0-win-x64.exe'
+$target=Join-Path $OutputDirectory 'NaiwaPDF-Setup-2.0.1-win-x64.exe'
 $files=@('奶蛙文献翻译.exe','奶蛙文献翻译.exe.config','NaiwaPDF.ico','worker.py','literature.py','terms.py','requirements.lock','project-url.txt','LICENSE','THIRD-PARTY-LICENSE.txt','NOTICE.md')
 $res=foreach($f in $files){"/resource:$root\$f,$f"}
 $compiler=Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'

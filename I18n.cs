@@ -49,6 +49,7 @@ internal static class I18n {
             box.EndUpdate();
         }
         foreach(Control x in c.Controls)Apply(x);
+        c.Invalidate();
     }
     public static string Log(string s){
         if(!English)return s;

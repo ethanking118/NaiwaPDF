@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace BabelDOC {
 public class Preferences {
     public int Language, Direction, Format, CodexModel;
-    public string Folder="";
+    public string Folder="", CustomTarget="";
     public bool Open, Notify=true, Updates=true, Check=true, Compact=true, Local=true, Cleanup=true;
 }
 partial class MainForm {
@@ -21,7 +21,7 @@ partial class MainForm {
     bool loading=true;
     ComboBox language, direction, format, codexModel;
     Button serviceApi,serviceCodex;
-    TextBox folderDefault;
+    TextBox folderDefault, customTarget;
     CheckBox autoOpen, notify, updates, check, compact, local, cleanup;
     static Button ActionButton(string text,Action click,bool primary=false) {
         var b=ButtonOf(text,primary);
@@ -51,7 +51,9 @@ partial class MainForm {
     }
     ComboBox Choice(TableLayoutPanel t,string name,params string[] choices) {
         var b=new ComboBox{Width=200,DropDownStyle=ComboBoxStyle.DropDownList};
-        StyleCombo(b);b.Items.AddRange(choices);Option(t,name,b);return b;
+        StyleCombo(b);b.Items.AddRange(choices);
+        var field=SelectField(b);field.Dock=DockStyle.None;field.Size=new Size(250,38);
+        Option(t,name,field);return b;
     }
     void BuildSettings() {
         string[] names={"常规","翻译服务","翻译偏好","学术词库","数据与隐私","关于"};
@@ -110,12 +112,18 @@ partial class MainForm {
         testStatus=LabelOf("尚未测试连接。",10,false,Theme.Muted);Add(t,testStatus);
         Note(t,"待译文本和命中术语会发送给所选服务。");
         t=(TableLayoutPanel)panes[2].Controls[0];
-        direction=Choice(t,"默认翻译方向","英文 → 中文","中文 → 英文");
+        direction=Choice(t,"默认目标语言",Targets);
+        direction.DropDownWidth=310;
+        customTarget=Input("");customTarget.MaxLength=5;
+        Field(t,"自定义语言代码",new HoneyField(null,customTarget));
+        customTarget.TextChanged+=delegate{if(!loading)Persist();};
+        Note(t,"例如 is（冰岛语）、ga（爱尔兰语）或 es-MX（墨西哥西班牙语）。");
+        Note(t,"暂不支持阿拉伯语、希伯来语、波斯语、乌尔都语、印地语、孟加拉语、泰米尔语和泰语等复杂排版。");
         format=Choice(t,"默认输出模式","双语和纯译文","仅纯译文","仅双语");
-        direction.SelectedIndexChanged+=delegate{if(!loading){fromBox.SelectedIndex=direction.SelectedIndex;Persist();}};
+        direction.SelectedIndexChanged+=delegate{if(!loading){toBox.SelectedIndex=direction.SelectedIndex;Persist();}};
         format.SelectedIndexChanged+=delegate{if(!loading){modeBox.SelectedIndex=format.SelectedIndex;Persist();}};
         check=Toggle(t,"检查英译中漏译");compact=Toggle(t,"节省 API 用量");
-        Gap(t,12);Note(t,"节省模式精简适用的英译中提示词。单次任务可另选语言和输出模式。");
+        Gap(t,12);Note(t,"自动识别原文。中英词库仅在识别到英语与简体中文互译时启用。");
         t=(TableLayoutPanel)panes[3].Controls[0];
         local=Toggle(t,"使用本地术语库");glossaryBox=Toggle(t,"自动收录新术语");
         Gap(t,12);Note(t,"收录会额外请求模型。已有译法始终保留，已删除的词条不会自动恢复。");
@@ -178,7 +186,7 @@ partial class MainForm {
         urlBox.Text=config.Url;modelBox.Text=config.Model;keyBox.Text=config.Key;
         codexModel.SelectedIndex=prefs.CodexModel;codexBox.Checked=config.UseCodex;UpdateServiceMode();
         glossaryBox.Checked=config.Glossary;local.Checked=prefs.Local;
-        language.SelectedIndex=prefs.Language;direction.SelectedIndex=fromBox.SelectedIndex=prefs.Direction;
+        customTarget.Text=prefs.CustomTarget;language.SelectedIndex=prefs.Language;direction.SelectedIndex=toBox.SelectedIndex=prefs.Direction;
         format.SelectedIndex=modeBox.SelectedIndex=prefs.Format;
         folderDefault.Text=outputBox.Text=prefs.Folder;
         autoOpen.Checked=prefs.Open;notify.Checked=prefs.Notify;updates.Checked=prefs.Updates;
@@ -187,7 +195,7 @@ partial class MainForm {
     }
     void Persist(){
         if(loading)return;
-        prefs.Language=language.SelectedIndex;prefs.Direction=direction.SelectedIndex;prefs.Format=format.SelectedIndex;
+        prefs.CustomTarget=customTarget.Text.Trim();prefs.Language=language.SelectedIndex;prefs.Direction=direction.SelectedIndex;prefs.Format=format.SelectedIndex;
         prefs.Folder=folderDefault.Text;prefs.Open=autoOpen.Checked;prefs.Notify=notify.Checked;
         prefs.Updates=updates.Checked;prefs.Check=check.Checked;prefs.Compact=compact.Checked;
         prefs.Local=local.Checked;prefs.Cleanup=cleanup.Checked;config.Glossary=glossaryBox.Checked;

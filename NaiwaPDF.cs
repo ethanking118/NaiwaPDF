@@ -11,8 +11,8 @@ using System.Threading;
 using System.Windows.Forms;
 using System.Web.Script.Serialization;
 
-[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
-[assembly: System.Reflection.AssemblyDescription("奶蛙文献翻译，一款基于 BabelDOC 的本地学术文献翻译工具，支持中英文 PDF 互译、双语对照、本地学术词库及多种 AI 翻译服务。")]
+[assembly: System.Reflection.AssemblyVersion("2.0.1.0")]
+[assembly: System.Reflection.AssemblyDescription("奶蛙文献翻译，一款基于 BabelDOC 的本地学术文献翻译工具，支持多语言 PDF 翻译、双语对照、本地学术词库及多种 AI 翻译服务。")]
 [assembly: System.Reflection.AssemblyTitle("奶蛙文献翻译")]
 [assembly: System.Reflection.AssemblyProduct("奶蛙文献翻译")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
@@ -267,7 +267,7 @@ namespace BabelDOC
             using (Font f = Theme.Font(19, FontStyle.Bold))
                 TextRenderer.DrawText(g, I18n.T("奶蛙PDF文献翻译"), f, new Point(px(88), px(10)), Theme.Ink);
             using (Font f = Theme.Font(9, FontStyle.Regular))
-                TextRenderer.DrawText(g, I18n.T("PDF 翻译工作台  ·  v2.0.0"), f, new Point(px(90), px(48)), Theme.Muted);
+                TextRenderer.DrawText(g, I18n.T("PDF 翻译工作台  ·  v2.0.1"), f, new Point(px(90), px(48)), Theme.Muted);
         }
     }
 
@@ -293,7 +293,7 @@ namespace BabelDOC
                 s.Glossary = lines.Length >= 5 && lines[4] == "on"; s.UseCodex = lines.Length >= 4 && lines[3] == "codex";
                 if(lines.Length==6)s.Options=new JavaScriptSerializer().Deserialize<Preferences>(lines[5])??new Preferences();
                 if(s.Options.Language<0||s.Options.Language>2)s.Options.Language=0;
-                if(s.Options.Direction<0||s.Options.Direction>1)s.Options.Direction=0;
+                if(s.Options.Direction<0||s.Options.Direction>=MainForm.Codes.Length)s.Options.Direction=0;
                 if(s.Options.Format<0||s.Options.Format>2)s.Options.Format=0;
                 if(s.Options.CodexModel<0||s.Options.CodexModel>1)s.Options.CodexModel=0;
                 s.Url = Encoding.UTF8.GetString(Convert.FromBase64String(lines[0]));
@@ -625,14 +625,33 @@ namespace BabelDOC
     {
         PdfDrop fileBox;
         Companion pet;
-        TextBox outputBox, pagesBox, urlBox, modelBox, keyBox;
+        TextBox outputBox, urlBox, modelBox, keyBox;
         CheckBox codexBox, glossaryBox;
-        ComboBox fromBox, toBox;
+        ComboBox toBox;
+        internal static readonly string[] Codes = {"zh", "en", "zh-TW", "zh-HK", "ja", "ko", "fr", "pl", "ru", "pt-PT", "pt-BR", "vi", "de", "es", "it", "nl", "uk", "tr", "sv", "da", "fi", "no", "cs", "sk", "hu", "ro", "id", "ms", "el", "bg", "hr", "sl", "ca", "et", "lv", "lt", "sw", ""};
+        static readonly string[] Targets = {"简体中文", "英文", "繁体中文（台湾）", "繁体中文（香港）", "日语", "韩语", "法语", "波兰语", "俄语", "葡萄牙语（葡萄牙）", "葡萄牙语（巴西）", "越南语", "德语", "西班牙语", "意大利语", "荷兰语", "乌克兰语", "土耳其语", "瑞典语", "丹麦语", "芬兰语", "挪威语", "捷克语", "斯洛伐克语", "匈牙利语", "罗马尼亚语", "印尼语", "马来语", "希腊语", "保加利亚语", "克罗地亚语", "斯洛文尼亚语", "加泰罗尼亚语", "爱沙尼亚语", "拉脱维亚语", "立陶宛语", "斯瓦希里语", "自定义…"};
+        string TargetCode(out string name) {
+            name="";
+            int n=toBox.SelectedIndex;
+            if(n<0)return "";
+            if(Codes[n]!="")return Codes[n];
+            var id=customTarget.Text.Trim();
+            if(!Regex.IsMatch(id,@"^[a-zA-Z]{2}(-[a-zA-Z]{2})?$"))return "";
+            foreach(var culture in System.Globalization.CultureInfo.GetCultures(System.Globalization.CultureTypes.AllCultures)){
+                if(!String.Equals(culture.Name,id,StringComparison.OrdinalIgnoreCase))continue;
+                if(culture.TextInfo.IsRightToLeft || Regex.IsMatch(id.ToLowerInvariant(),@"^(ar|fa|he|ur|th|hi|bn|ta|te|kn|ml|mr|ne|si|pa|gu|or|lo|km|my|am|dv|ps|sd|bo|as)(-|$)"))return "";
+                name=culture.EnglishName;
+                if(id.ToLowerInvariant().StartsWith("ko"))return "ko";
+                if(id.ToLowerInvariant().StartsWith("zh") && !Regex.IsMatch(id,@"(?i)^zh-(HK|TW)$"))return "zh";
+                return culture.Name;
+            }
+            return "";
+        }
         static ComboBox Language(int index)
         {
             ComboBox box = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
             StyleCombo(box);
-            box.Items.AddRange(new object[] { I18n.T("英文"), I18n.T("中文（简体）") });
+            box.Items.AddRange(Array.ConvertAll(Targets,I18n.T)); box.MaxDropDownItems=12;
             box.SelectedIndex = index;
             return box;
         }
@@ -744,15 +763,15 @@ namespace BabelDOC
         }
         static void Field(TableLayoutPanel t, string label, Control control)
         {
-            Add(t, LabelOf(label, 10, true, Theme.Ink)); Add(t, control); Gap(t, 13);
+            Add(t, LabelOf(label, 10, true, Theme.Ink)); Add(t, control); Gap(t, 8);
         }
         static TableLayoutPanel BrowseRow(TextBox box, Button browse)
         {
             TableLayoutPanel r = new TableLayoutPanel(); r.Dock = DockStyle.Fill; r.AutoSize = true; r.ColumnCount = 2;
-            r.BackColor = Theme.White;
+            r.BackColor = Theme.White; r.AutoSize=false; r.Height=38;
             r.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); r.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 102));
             r.Margin = Padding.Empty; browse.Width = 96; browse.Height = 30; browse.Margin = new Padding(6, 0, 0, 0);
-            r.Controls.Add(box, 0, 0); r.Controls.Add(browse, 1, 0); return r;
+            browse.Height=38;browse.Dock=DockStyle.Fill;var input=new HoneyField(null,box);input.Dock=DockStyle.Fill;r.Controls.Add(input, 0, 0); r.Controls.Add(browse, 1, 0); return r;
         }
         void BuildTask()
         {
@@ -760,10 +779,11 @@ namespace BabelDOC
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56)); grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); grid.Margin = Padding.Empty; taskPage.Controls.Add(grid);
             Panel left = new Panel(); left.Dock = DockStyle.Fill; left.AutoScroll = true; left.Margin = new Padding(0, 0, 10, 0); grid.Controls.Add(left, 0, 0);
-            Card task = new Card(); task.Dock = DockStyle.Top; task.AutoSize = true; task.AutoSizeMode = AutoSizeMode.GrowAndShrink; left.Controls.Add(task);
+            Card task = new Card(); task.Padding=new Padding(16); task.Dock = DockStyle.Top; task.AutoSize = true; task.AutoSizeMode = AutoSizeMode.GrowAndShrink; left.Controls.Add(task);
             TableLayoutPanel t = Stack(); task.Controls.Add(t);
             string autoFolder = "";
             fileBox = new PdfDrop(delegate(string path) {
+                ReadPages(path);
                 if (String.IsNullOrWhiteSpace(outputBox.Text) || String.Equals(outputBox.Text,autoFolder,StringComparison.OrdinalIgnoreCase))
                 {
                     autoFolder=Path.Combine(Path.GetDirectoryName(path),I18n.T("奶蛙文献翻译_译文"));
@@ -774,25 +794,20 @@ namespace BabelDOC
             outputBox = Input(""); Button folder = ButtonOf(I18n.T("浏览…"), false);
             folder.Click += delegate { using (FolderBrowserDialog d = new FolderBrowserDialog()) { d.Description = I18n.T("选择输出文件夹"); if (Directory.Exists(outputBox.Text)) d.SelectedPath = outputBox.Text; if (d.ShowDialog(this) == DialogResult.OK) outputBox.Text = d.SelectedPath; } };
             Field(t, I18n.T("输出文件夹"), BrowseRow(outputBox, folder));
-            TableLayoutPanel langs = new TableLayoutPanel(); langs.Dock = DockStyle.Fill; langs.AutoSize = true; langs.ColumnCount = 2; langs.Margin = Padding.Empty;
-            langs.BackColor = Theme.White;
-            langs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); langs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            TableLayoutPanel a = Stack(), b = Stack(); a.Margin = new Padding(0, 0, 8, 0); b.Margin = new Padding(8, 0, 0, 0);
-            fromBox = Language(0); toBox = Language(1);
-            fromBox.SelectedIndexChanged += delegate { toBox.SelectedIndex = 1 - fromBox.SelectedIndex; };
-            toBox.SelectedIndexChanged += delegate { fromBox.SelectedIndex = 1 - toBox.SelectedIndex; };
-            Add(a, LabelOf(I18n.T("源语言"), 10, true, Theme.Ink)); Add(a, fromBox); Add(b, LabelOf(I18n.T("目标语言"), 10, true, Theme.Ink)); Add(b, toBox);
-            langs.Controls.Add(a, 0, 0); langs.Controls.Add(b, 1, 0); Add(t, langs); Gap(t, 13);
+            toBox = Language(0);
+            Field(t,I18n.T("目标语言 · 自动识别原文"),SelectField(toBox));
             TableLayoutPanel options = new TableLayoutPanel { Dock=DockStyle.Fill, AutoSize=true, ColumnCount=2, Margin=Padding.Empty, BackColor=Theme.White };
             options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50)); options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
-            TableLayoutPanel range=Stack(), format=Stack(); range.Margin=a.Margin; format.Margin=b.Margin;
-            pagesBox = Input(""); Add(range,LabelOf(I18n.T("页码（留空为全部）"),10,true,Theme.Ink)); Add(range,pagesBox);
+            TableLayoutPanel range=Stack(), format=Stack(); range.Margin=new Padding(0,0,8,0); format.Margin=new Padding(8,0,0,0);
+            pageField=new HoneyField(PageSummary);
+            pageField.Click+=delegate{PickPages();};
+            Add(range,LabelOf(I18n.T("翻译页数"),10,true,Theme.Ink)); Add(range,pageField);
             Add(format, LabelOf(I18n.T("输出模式"), 10, true, Theme.Ink)); modeBox = new ComboBox(); modeBox.DropDownStyle = ComboBoxStyle.DropDownList;
             StyleCombo(modeBox);
-            modeBox.Dock = DockStyle.Fill; modeBox.Items.AddRange(new object[] { I18n.T("双语和纯译文"), I18n.T("仅纯译文"), I18n.T("仅双语") }); modeBox.SelectedIndex = 0; Add(format, modeBox);
+            modeBox.Dock = DockStyle.Fill; modeBox.Items.AddRange(new object[] { I18n.T("双语和纯译文"), I18n.T("仅纯译文"), I18n.T("仅双语") }); modeBox.SelectedIndex = 0; Add(format, SelectField(modeBox));
             options.Controls.Add(range,0,0); options.Controls.Add(format,1,0); Add(t,options);
 
-            Gap(t, 17); FlowLayoutPanel actions = new FlowLayoutPanel(); actions.AutoSize = true; actions.Dock = DockStyle.Fill; actions.WrapContents = true; actions.Margin = Padding.Empty;
+            Gap(t, 12); FlowLayoutPanel actions = new FlowLayoutPanel(); actions.AutoSize = true; actions.Dock = DockStyle.Fill; actions.WrapContents = true; actions.Margin = Padding.Empty;
             actions.BackColor = Theme.White;
             start = ButtonOf(I18n.T("开始翻译"), true); cancel = ButtonOf(I18n.T("取消"), false); open = ButtonOf(I18n.T("打开结果目录"), false); start.Width=128;open.Width = 132; cancel.Enabled = false;
             start.Click += delegate { StartWork(false); }; cancel.Click += delegate { CancelWork(); }; open.Click += delegate { OpenResults(); };
@@ -842,7 +857,8 @@ namespace BabelDOC
         void StartWork(bool isTest)
         {
             if (active != null || !ValidSettings(true)) return;
-            string file = fileBox.FileName, output = outputBox.Text.Trim(), pages = pagesBox.Text.Trim().Replace('，', ',');
+            string file = fileBox.FileName, output = outputBox.Text.Trim(), pages = pageRange;
+            string targetName; string target=TargetCode(out targetName);
             if (!isTest)
             {
                 if (!File.Exists(file) || !String.Equals(Path.GetExtension(file), ".pdf", StringComparison.OrdinalIgnoreCase)) { Warn(I18n.T("请选择存在的 PDF 文件。")); return; }
@@ -850,7 +866,8 @@ namespace BabelDOC
                     output=Path.Combine(Path.GetDirectoryName(file),I18n.T("奶蛙文献翻译_译文"));outputBox.Text=output;
                 }
                 if (output.Length == 0) { Warn(I18n.T("请选择输出文件夹。")); return; }
-                if (fromBox.Text.Trim().Length == 0 || toBox.Text.Trim().Length == 0) { Warn(I18n.T("请填写源语言和目标语言。")); return; }
+                if (target=="") { ShowPage(true); SelectPane(2); customTarget.Focus(); Warn("请在设置 → 翻译偏好填写有效的语言代码，例如 is 或 es-MX。"); return; }
+                if(totalPages<=0){Warn(PageSummary());return;}
                 if (pages.Length > 0 && !Regex.IsMatch(pages, @"^\s*[1-9]\d*(\s*-\s*[1-9]\d*)?(\s*,\s*[1-9]\d*(\s*-\s*[1-9]\d*)?)*\s*$")) { Warn(I18n.T("页码格式示例为 1,3-5，留空表示全部页。")); return; }
                 try { Directory.CreateDirectory(output); } catch (Exception ex) { Warn(I18n.T("无法创建输出文件夹：") + ex.Message); return; }
             }
@@ -869,8 +886,8 @@ namespace BabelDOC
             si.EnvironmentVariables["BD_GLOSSARY"] = glossaryBox.Checked ? "1" : "0"; si.EnvironmentVariables["BD_CODEX"] = codexBox.Checked ? "1" : "0";
             si.EnvironmentVariables["BD_KEY"] = codexBox.Checked ? "" : keyBox.Text.Trim(); si.EnvironmentVariables["BD_URL"] = urlBox.Text.Trim(); si.EnvironmentVariables["BD_MODEL"] = modelBox.Text.Trim();
             si.EnvironmentVariables["BD_FILE"] = file; si.EnvironmentVariables["BD_OUTPUT"] = output;
-            si.EnvironmentVariables["BD_FROM"] = fromBox.SelectedIndex == 0 ? "en" : "zh";
-            si.EnvironmentVariables["BD_TO"] = toBox.SelectedIndex == 0 ? "en" : "zh";
+            si.EnvironmentVariables["BD_TO"] = target;
+            si.EnvironmentVariables["BD_NAME"] = targetName;
             si.EnvironmentVariables["BD_PAGES"] = pages.Replace(" ", ""); si.EnvironmentVariables["BD_MODE"] = new string[] { "both", "mono", "dual" }[modeBox.SelectedIndex];
             p.StartInfo = si; currentSecret = keyBox.Text.Trim();
             p.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e) { if (e.Data != null) PostLine(e.Data); };
@@ -889,7 +906,7 @@ namespace BabelDOC
                 p.BeginOutputReadLine(); p.BeginErrorReadLine();
                 progress.Value = 0; progress.Style = ProgressBarStyle.Marquee; progressLabel.Text = isTest ? I18n.T("正在测试连接…") : I18n.T("正在翻译…");
                 if (isTest) testStatus.Text = I18n.T("正在发送测试请求…");
-                outputBox.Enabled=pagesBox.Enabled=modeBox.Enabled=fromBox.Enabled=toBox.Enabled=isTest;fileBox.Enabled = isTest; start.Enabled = false; cancel.Enabled = !isTest; save.Enabled = false; test.Text = isTest ? I18n.T("取消测试") : I18n.T("测试连接"); test.Enabled = isTest;
+                outputBox.Enabled=pageField.Enabled=modeBox.Enabled=toBox.Enabled=isTest;fileBox.Enabled = isTest; start.Enabled = false; cancel.Enabled = !isTest; save.Enabled = false; test.Text = isTest ? I18n.T("取消测试") : I18n.T("测试连接"); test.Enabled = isTest;
                 Append(isTest ? I18n.T("开始测试连接。") : I18n.T("开始翻译。"));
                 Thread waiter = new Thread(delegate() {
                     int code = -1;
@@ -971,7 +988,7 @@ namespace BabelDOC
             progress.Value = !wasCancelled && code == 0 ? 100 : 0;
             progressLabel.Text = wasCancelled ? I18n.T("已取消") : code == 0 ? (wasTest ? I18n.T("连接测试成功") : I18n.T("翻译完成")) : I18n.T("运行失败");
             if (wasTest) testStatus.Text = wasCancelled ? I18n.T("连接测试已取消。") : code == 0 ? I18n.T("连接测试成功。") : I18n.T("连接测试失败，请查看翻译任务页的运行日志。");
-            outputBox.Enabled=pagesBox.Enabled=modeBox.Enabled=fromBox.Enabled=toBox.Enabled=true;fileBox.Enabled = true; start.Enabled = true; cancel.Enabled = false; save.Enabled = true; test.Enabled = true; test.Text = I18n.T("测试连接");
+            outputBox.Enabled=pageField.Enabled=modeBox.Enabled=toBox.Enabled=true;fileBox.Enabled = true; start.Enabled = true; cancel.Enabled = false; save.Enabled = true; test.Enabled = true; test.Text = I18n.T("测试连接");
             if(!closing&&!wasCancelled&&!wasTest&&code==0){
                 if(prefs.Notify){
                     System.Media.SystemSounds.Asterisk.Play();
