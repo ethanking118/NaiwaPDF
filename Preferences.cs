@@ -9,6 +9,8 @@ namespace BabelDOC {
 public class Preferences {
     public int Language, Direction, Format, CodexModel;
     public string Folder="", CustomTarget="";
+    public System.Collections.Generic.List<Settings.ApiProfile> ApiProfiles = new System.Collections.Generic.List<Settings.ApiProfile>();
+    public int ActiveApi;
     public bool Open, Notify=true, Updates=true, Check=true, Compact=true, Local=true, Cleanup=true;
 }
 partial class MainForm {
@@ -16,12 +18,12 @@ partial class MainForm {
     Preferences prefs;
     Panel[] panes=new Panel[6];
     Button[] menu=new Button[6];
-    Control topNav, api, codex;
+    Control topNav, api;
     Label countLabel, updateLabel;
     bool loading=true;
-    ComboBox language, direction, format, codexModel;
-    Button serviceApi,serviceCodex;
-    TextBox folderDefault;
+    ComboBox language, direction, format;
+    TextBox folderDefault, apiNameBox;
+    ComboBox apiProfileBox;
     CheckBox autoOpen, notify, updates, check, compact, local, cleanup;
     static Button ActionButton(string text,Action click,bool primary=false) {
         var b=ButtonOf(text,primary);
@@ -91,22 +93,23 @@ partial class MainForm {
         updates=Toggle(t,"启动时自动检查更新");
         Gap(t,10);Note(t,"发现新版后自动下载，退出软件时安装。");Note(t,"检测新版时将访问 GitHub。");
         t=(TableLayoutPanel)panes[1].Controls[0];
-        codexBox=new CheckBox();
-        serviceApi=ActionButton("兼容 API",delegate{codexBox.Checked=false;});
-        serviceCodex=ActionButton("Codex",delegate{codexBox.Checked=true;});
-        Actions(t,serviceApi,serviceCodex);
         var a=Stack();api=a;Add(t,a);
 
+        apiProfileBox=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=250};
+        StyleCombo(apiProfileBox);
+        var profileField=SelectField(apiProfileBox); profileField.Dock=DockStyle.None; profileField.Size=new Size(250,38);
+        Field(a,"API 配置",profileField);
+        apiNameBox=Input(""); Field(a,"配置名称",apiNameBox);
+        apiProfileBox.SelectedIndexChanged+=delegate{if(!loading)LoadApiProfile(apiProfileBox.SelectedIndex);};
+
         urlBox=Input("");modelBox=Input("");keyBox=Input("");keyBox.UseSystemPasswordChar=true;
-        Field(a,"Base URL",urlBox);Field(a,"模型名称",modelBox);Field(a,"API 密钥",keyBox);
+        Field(a,"Base URL",new HoneyField(null,urlBox));Field(a,"模型名称",new HoneyField(null,modelBox));Field(a,"API 密钥",new HoneyField(null,keyBox));
         var reveal=new CheckBox{AutoSize=true,Text="显示密钥"};
         reveal.CheckedChanged+=delegate{keyBox.UseSystemPasswordChar=!reveal.Checked;};Add(a,reveal);
         Note(a,"密钥在本机加密保存。翻译和连接测试可能产生费用。");
-        var c=Stack();codex=c;Add(t,c);Add(c,LabelOf("Codex CLI",13,true,Theme.Ink));
-        codexModel=Choice(c,"订阅模型","gpt-6-luna","自动选择");Gap(c,12);
-        Note(c,"使用本机登录的账号和订阅额度。测试连接以确认服务可用。");
-        codexBox.CheckedChanged+=delegate{reveal.Checked=false;UpdateServiceMode();};
-        save=ActionButton("保存设置",SaveSettings,true);
+        Actions(a,ActionButton("新建配置",NewApiProfile),ActionButton("保存当前配置",SaveApiProfile,true),ActionButton("删除配置",DeleteApiProfile));
+        Note(a,"最多保存 20 个 API 配置，密钥使用 Windows 当前用户加密。切换配置后请保存。 ");
+        save=ActionButton("保存设置",SaveApiProfile,true);
         test=ActionButton("测试连接",delegate{if(active!=null)CancelWork();else StartWork(true);});
         Actions(t,save,test);
         testStatus=LabelOf("尚未测试连接。",10,false,Theme.Muted);Add(t,testStatus);
@@ -173,13 +176,40 @@ partial class MainForm {
         topNav.Visible=!settings;settingsNav.Visible=!settings;
         if(settings)settingsPage.BringToFront();else taskPage.BringToFront();
     }
-    void UpdateServiceMode(){serviceApi.BackColor=codexBox.Checked?Theme.White:Theme.Honey;
-        serviceCodex.BackColor=codexBox.Checked?Theme.Honey:Theme.White;
-        api.Visible=!codexBox.Checked;codex.Visible=codexBox.Checked;testStatus.Text=I18n.T("尚未测试连接。");}
+    void UpdateServiceMode(){ api.Visible=true; testStatus.Text=I18n.T("尚未测试连接。"); }
+    void RefreshApiProfiles(){
+        config.EnsureProfiles(); apiProfileBox.Items.Clear();
+        foreach(var p in config.Profiles) apiProfileBox.Items.Add(String.IsNullOrWhiteSpace(p.Name)?"未命名 API":p.Name);
+        apiProfileBox.SelectedIndex=config.ActiveProfile;
+    }
+    void LoadApiProfile(int index){
+        if(index<0||index>=config.Profiles.Count)return;
+        config.ActiveProfile=index; var p=config.Profiles[index];
+        apiNameBox.Text=p.Name??""; urlBox.Text=p.Url??""; modelBox.Text=p.Model??""; keyBox.Text=Settings.UnprotectKey(p.KeyProtected);
+        UpdateServiceMode();
+    }
+    void NewApiProfile(){
+        if(config.Profiles.Count>=20){Warn("最多保存 20 个 API 配置。");return;}
+        config.Profiles.Add(new Settings.ApiProfile{Name="新 API "+(config.Profiles.Count+1),Url="https://api.openai.com/v1",Model="gpt-5-nano"});
+        config.ActiveProfile=config.Profiles.Count-1; RefreshApiProfiles(); LoadApiProfile(config.ActiveProfile);
+    }
+    void SaveApiProfile(){
+        if(!ValidSettings(true))return;
+        int n=apiProfileBox.SelectedIndex; if(n<0||n>=config.Profiles.Count){NewApiProfile();n=config.ActiveProfile;}
+        var p=config.Profiles[n]; p.Name=String.IsNullOrWhiteSpace(apiNameBox.Text)?"未命名 API":apiNameBox.Text.Trim();
+        p.Url=urlBox.Text.Trim();p.Model=modelBox.Text.Trim();p.KeyProtected=Settings.ProtectKey(keyBox.Text.Trim());
+        config.ActiveProfile=n;config.Url=p.Url;config.Model=p.Model;config.Key=keyBox.Text.Trim();config.UseCodex=false;config.Save();RefreshApiProfiles();
+        Append(I18n.T("服务设置已保存。"));
+    }
+    void DeleteApiProfile(){
+        int n=apiProfileBox.SelectedIndex;if(n<0||n>=config.Profiles.Count)return;
+        if(config.Profiles.Count<=1){Warn("至少保留一个 API 配置。");return;}
+        if(!Confirm("确定删除当前 API 配置？"))return;
+        config.Profiles.RemoveAt(n);config.ActiveProfile=Math.Max(0,Math.Min(n,config.Profiles.Count-1));config.Save();RefreshApiProfiles();LoadApiProfile(config.ActiveProfile);
+    }
     void LoadOptions(){
         loading=true;prefs=config.Options;
-        urlBox.Text=config.Url;modelBox.Text=config.Model;keyBox.Text=config.Key;
-        codexModel.SelectedIndex=prefs.CodexModel;codexBox.Checked=config.UseCodex;UpdateServiceMode();
+        config.EnsureProfiles(); RefreshApiProfiles(); LoadApiProfile(config.ActiveProfile); UpdateServiceMode();
         glossaryBox.Checked=config.Glossary;local.Checked=prefs.Local;
         language.SelectedIndex=prefs.Language;direction.SelectedIndex=toBox.SelectedIndex=prefs.Direction;
         format.SelectedIndex=modeBox.SelectedIndex=prefs.Format;

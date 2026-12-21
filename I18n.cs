@@ -28,6 +28,7 @@ internal static class I18n {
         string value;
         return English&&s!=null&&table.TryGetValue(s,out value)?value:s;
     }
+    internal static string TranslateControlText(string s){ return Swap(s); }
     static string Swap(string s){
         string v;
         if(English)return T(s);
@@ -48,6 +49,8 @@ internal static class I18n {
             if(box.SelectedIndex!=n)box.SelectedIndex=n;
             box.EndUpdate();
         }
+        var refresh=c.GetType().GetMethod("RefreshI18n", System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic);
+        if(refresh!=null)refresh.Invoke(c,null);
         foreach(Control x in c.Controls)Apply(x);
         c.Invalidate();
     }

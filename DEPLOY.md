@@ -2,13 +2,13 @@
 
 ## 一、普通用户安装
 
-1. 在 [Releases](https://github.com/ethanking118/NaiwaPDF/releases) 中下载 `NaiwaPDF-Setup-2.0.2-win-x64.exe`。只需这一个文件。建议使用 Windows 10/11 x64 和 .NET Framework 4.8，关闭旧版后运行。
+1. 在 [Releases](https://github.com/ethanking118/NaiwaPDF/releases) 中下载固定链接 [NaiwaPDF-Setup.exe](https://github.com/ethanking118/NaiwaPDF/releases/latest/download/NaiwaPDF-Setup.exe)。也可下载带版本号的安装包用于校验和留档。建议使用 Windows 10/11 x64 和 .NET Framework 4.8，关闭旧版后运行。
 2. 可选校验：在下载目录打开 PowerShell，执行下方命令，与同一版本的 `SHA256SUMS.txt` 对照。校验不一致时停止安装。
-3. 点击「开始安装」。建议保留下载模型与字体的选项。取消勾选后，首次处理 PDF 仍可能需要联网下载资源。
+3. 选择简体中文或 English，然后选择安装目录并点击「开始安装」。新安装请选择空目录，更新已有安装时请选择原安装目录。建议保留下载模型与字体的选项。取消勾选后，首次处理 PDF 仍可能需要联网下载资源。
 4. 安装完成后点击「启动软件」，或从桌面、开始菜单打开「奶蛙文献翻译」。无需管理员权限。此程序没有数字签名，请仅从可信发布页下载。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\NaiwaPDF-Setup-2.0.2-win-x64.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\NaiwaPDF-Setup.exe
 ```
 
 安装器解包客户端，从 PyPI 下载 Windows x64 的 uv 0.10.8 并核对 SHA-256，通过 uv 安装 Python 3.12.13 与锁定依赖，再验证引擎。模型和字体由 BabelDOC 下载。需能访问 PyPI、GitHub 及上游资源站点。安装器不依赖本机已有的 Python，也不需要 Git 或 VS Code。
@@ -19,7 +19,6 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\NaiwaPDF-Setup-2.0.2-win-x64.exe
 
 **API 模式**　打开「设置 → 翻译服务 → 兼容 API」。填写服务商给出的 API 根地址（需支持 /chat/completions），例如 `https://api.openai.com/v1`，不要追加 `/chat/completions`。模型名称按服务商控制台填写。远端需 HTTPS，回环地址支持 HTTP。保存后测试连接。付费接口会消耗余额。
 
-**Codex 模式**　自行安装并登录 [Codex CLI](https://developers.openai.com/codex/cli/)，在终端运行 `codex login status` 确认使用 ChatGPT 登录。程序用本机 CLI 的非交互模式，默认指定 `gpt-6-luna`，也可选择自动使用 CLI 默认模型。版本、模型权限或额度不符合时可手动切换 API。不会自动切换付费服务。
 
 ## 三、目录、更新和卸载
 
@@ -33,7 +32,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\NaiwaPDF-Setup-2.0.2-win-x64.exe
 | `%USERPROFILE%\.cache\babeldoc` | 上游模型、字体等共享资源 |
 | `%TEMP%\BabelDOC-tasks` | 临时任务，正常完成、失败或取消后清理 |
 
-默认译文目录位于原件旁的「奶蛙文献翻译_译文」。手动安装更新时，退出旧版并备份术语库，运行新版安装器。程序会复用同一账户的既有设置和词库。
+可自选安装目录，手动更新时应选择原安装目录。默认译文目录位于原件旁的「奶蛙文献翻译_译文」。手动安装更新时，退出旧版并备份术语库，运行新版安装器。程序会复用同一账户的既有设置和词库。
 
 **自动更新**　在「设置 → 常规」中开关，或从「关于」手动检查。客户端匿名访问本仓库 GitHub Releases 的 latest 接口，不发送翻译密钥。私有仓库、草稿和预发布版本不提供自动更新。仅处理高于当前版本的 v主版本.次版本.修订号。发布者需上传匹配版本的 Windows x64 EXE，GitHub 资产必须提供 SHA-256 digest。程序校验文件大小、摘要和程序集版本后，在正常退出时更新。校验用于检查完整性，安装包未签名。
 

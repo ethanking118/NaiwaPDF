@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -11,7 +11,7 @@ using System.Threading;
 using System.Windows.Forms;
 using System.Web.Script.Serialization;
 
-[assembly: System.Reflection.AssemblyVersion("2.0.2.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.4.0")]
 [assembly: System.Reflection.AssemblyDescription("奶蛙文献翻译，一款基于 BabelDOC 的本地学术文献翻译工具，支持多语言 PDF 翻译、双语对照、本地学术词库及多种 AI 翻译服务。")]
 [assembly: System.Reflection.AssemblyTitle("奶蛙文献翻译")]
 [assembly: System.Reflection.AssemblyProduct("奶蛙文献翻译")]
@@ -267,24 +267,43 @@ namespace BabelDOC
             using (Font f = Theme.Font(19, FontStyle.Bold))
                 TextRenderer.DrawText(g, I18n.T("奶蛙PDF文献翻译"), f, new Point(px(88), px(10)), Theme.Ink);
             using (Font f = Theme.Font(9, FontStyle.Regular))
-                TextRenderer.DrawText(g, I18n.T("PDF 翻译工作台  ·  v2.0.2"), f, new Point(px(90), px(48)), Theme.Muted);
+                TextRenderer.DrawText(g, I18n.T("PDF 翻译工作台  ·  v2.0.4"), f, new Point(px(90), px(48)), Theme.Muted);
         }
     }
 
-    class Settings
+    public class Settings
     {
-        public bool UseCodex = true, Glossary = false;
+        public class ApiProfile
+        {
+            public string Name = "默认 API", Url = "", Model = "", KeyProtected = "";
+        }
+        public bool UseCodex = false, Glossary = false;
         public string Url = "https://api.openai.com/v1";
         public string Model = "gpt-5-nano";
         public string Key = "";
         public Preferences Options=new Preferences();
+        public List<ApiProfile> Profiles = new List<ApiProfile>();
+        public int ActiveProfile;
         public static string Folder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BabelDOC"); } }
         static string FileName { get { return Path.Combine(Folder, "settings.txt"); } }
         public static Settings Load(out string warning)
         {
             warning = "";
             Settings s = new Settings();
-            if (!File.Exists(FileName)) return s;
+            if (!File.Exists(FileName)) {
+                string marker=Path.Combine(Folder,"first-run-language.txt");
+                try {
+                    if(File.Exists(marker)) {
+                        int choice;
+                        if(Int32.TryParse(File.ReadAllText(marker).Trim(),out choice) && (choice==1 || choice==2)) {
+                            s.Options.Language=choice;
+                            s.Save();
+                        }
+                        File.Delete(marker);
+                    }
+                } catch { }
+                return s;
+            }
             try
             {
                 string[] lines = File.ReadAllLines(FileName, Encoding.UTF8);
@@ -292,6 +311,7 @@ namespace BabelDOC
                 // Older settings belong to API users and keep their existing mode.
                 s.Glossary = lines.Length >= 5 && lines[4] == "on"; s.UseCodex = lines.Length >= 4 && lines[3] == "codex";
                 if(lines.Length==6)s.Options=new JavaScriptSerializer().Deserialize<Preferences>(lines[5])??new Preferences();
+                if(s.Options.ApiProfiles!=null && s.Options.ApiProfiles.Count>0){s.Profiles=s.Options.ApiProfiles;s.ActiveProfile=s.Options.ActiveApi;}
                 if(s.Options.Language<0||s.Options.Language>2)s.Options.Language=0;
                 if(s.Options.Direction==37&&!String.IsNullOrWhiteSpace(s.Options.CustomTarget)){
                     string old=(s.Options.CustomTarget??"").Trim();
@@ -304,14 +324,36 @@ namespace BabelDOC
                 s.Model = Encoding.UTF8.GetString(Convert.FromBase64String(lines[1]));
                 if (lines[2].Length > 0)
                     s.Key = Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(lines[2]), null, DataProtectionScope.CurrentUser));
+                s.EnsureProfiles();
             }
             catch { warning = I18n.T("无法读取已保存的设置，请重新填写并保存。"); s = new Settings(); }
             return s;
         }
+        public static string ProtectKey(string value) {
+            if(String.IsNullOrEmpty(value)) return "";
+            return Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser));
+        }
+        public static string UnprotectKey(string value) {
+            if(String.IsNullOrEmpty(value)) return "";
+            try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(value), null, DataProtectionScope.CurrentUser)); }
+            catch { return ""; }
+        }
+        public void EnsureProfiles() {
+            if(Profiles==null) Profiles=new List<ApiProfile>();
+            if(Profiles.Count==0) Profiles.Add(new ApiProfile{Name="默认 API",Url=Url,Model=Model,KeyProtected=ProtectKey(Key)});
+            if(ActiveProfile<0 || ActiveProfile>=Profiles.Count) ActiveProfile=0;
+            ApiProfile p=Profiles[ActiveProfile];
+            Url=p.Url??""; Model=p.Model??""; Key=UnprotectKey(p.KeyProtected);
+            UseCodex=false;
+        }
         public void Save()
         {
             Directory.CreateDirectory(Folder);
-            string key = Key.Length == 0 ? "" : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(Key), null, DataProtectionScope.CurrentUser));
+            EnsureProfiles();
+            ApiProfile active=Profiles[ActiveProfile];
+            active.Url=Url??""; active.Model=Model??""; active.KeyProtected=ProtectKey(Key??"");
+            Options.ApiProfiles=Profiles; Options.ActiveApi=ActiveProfile;
+            string key = ProtectKey(Key);
             string[] lines = { Convert.ToBase64String(Encoding.UTF8.GetBytes(Url)), Convert.ToBase64String(Encoding.UTF8.GetBytes(Model)), key, UseCodex ? "codex" : "api", Glossary ? "on" : "off", new JavaScriptSerializer().Serialize(Options) };
             string tmp=FileName+"."+Guid.NewGuid().ToString("N");
             try{
@@ -681,7 +723,7 @@ namespace BabelDOC
         PdfDrop fileBox;
         Companion pet;
         TextBox outputBox, urlBox, modelBox, keyBox;
-        CheckBox codexBox, glossaryBox;
+        CheckBox glossaryBox;
         ComboBox toBox;
         internal static readonly string[] Codes = {"zh", "en", "zh-TW", "zh-HK", "ja", "ko", "fr", "pl", "ru", "pt-PT", "pt-BR", "vi", "de", "es", "it", "nl", "uk", "tr", "sv", "da", "fi", "no", "cs", "sk", "hu", "ro", "id", "ms", "el", "bg", "hr", "sl", "ca", "et", "lv", "lt", "sw", "is", "ga", "es-MX", "es-419", "eu", "gl", "af", "sq", "bs", "sr-Latn", "sr-Cyrl", "mk", "be", "kk", "ky", "uz-Latn", "az-Latn", "ka", "hy", "mn", "tl", "cy", "la", "mt", "lb", "rm"};
         internal static readonly string[] Targets = {"简体中文", "英文", "繁体中文（台湾）", "繁体中文（香港）", "日语", "韩语", "法语", "波兰语", "俄语", "葡萄牙语（葡萄牙）", "葡萄牙语（巴西）", "越南语", "德语", "西班牙语", "意大利语", "荷兰语", "乌克兰语", "土耳其语", "瑞典语", "丹麦语", "芬兰语", "挪威语", "捷克语", "斯洛伐克语", "匈牙利语", "罗马尼亚语", "印尼语", "马来语", "希腊语", "保加利亚语", "克罗地亚语", "斯洛文尼亚语", "加泰罗尼亚语", "爱沙尼亚语", "拉脱维亚语", "立陶宛语", "斯瓦希里语", "冰岛语", "爱尔兰语", "西班牙语（墨西哥）", "西班牙语（拉丁美洲）", "巴斯克语", "加利西亚语", "南非荷兰语", "阿尔巴尼亚语", "波斯尼亚语", "塞尔维亚语（拉丁字母）", "塞尔维亚语（西里尔字母）", "马其顿语", "白俄罗斯语", "哈萨克语（西里尔字母）", "吉尔吉斯语", "乌兹别克语（拉丁字母）", "阿塞拜疆语（拉丁字母）", "格鲁吉亚语", "亚美尼亚语", "蒙古语（西里尔字母）", "菲律宾语（塔加洛语）", "威尔士语", "拉丁语", "马耳他语", "卢森堡语", "罗曼什语"};
@@ -876,7 +918,6 @@ namespace BabelDOC
 
         bool ValidSettings(bool show)
         {
-            if (codexBox.Checked) return true;
             Uri uri; string url = urlBox.Text.Trim();
             bool valid = Uri.TryCreate(url, UriKind.Absolute, out uri) &&
                 (uri.Scheme == "https" || (uri.Scheme == "http" && uri.IsLoopback)) &&
@@ -893,7 +934,7 @@ namespace BabelDOC
             if (!ValidSettings(true)) return;
             try
             {
-                prefs.CodexModel=codexModel.SelectedIndex;Settings s = config; s.Glossary = glossaryBox.Checked; s.UseCodex = codexBox.Checked; s.Url = urlBox.Text.Trim(); s.Model = modelBox.Text.Trim(); s.Key = keyBox.Text.Trim(); s.Save();
+                Settings s = config; s.Glossary = glossaryBox.Checked; s.UseCodex = false; s.Url = urlBox.Text.Trim(); s.Model = modelBox.Text.Trim(); s.Key = keyBox.Text.Trim(); s.Save();
                 Append(I18n.T("服务设置已保存。")); MessageBox.Show(this, I18n.T("设置已保存，API 密钥使用 Windows 当前用户加密。"), I18n.T("服务设置"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex) { MessageBox.Show(this, I18n.T("保存失败：") + ex.Message, I18n.T("API 设置"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
@@ -923,12 +964,12 @@ namespace BabelDOC
             si.UseShellExecute = false; si.CreateNoWindow = true; si.RedirectStandardOutput = true; si.RedirectStandardError = true;
             si.StandardOutputEncoding = Encoding.UTF8; si.StandardErrorEncoding = Encoding.UTF8;
             si.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8"; si.EnvironmentVariables["PYTHONUTF8"] = "1";
-            si.EnvironmentVariables["BD_AUTO_MODEL"]=codexModel.SelectedIndex==1?"1":"0";
+            si.EnvironmentVariables["BD_AUTO_MODEL"]="1";
             si.EnvironmentVariables["BD_LOCAL"]=prefs.Local?"1":"0";
             si.EnvironmentVariables["BD_CHECK"]=prefs.Check?"1":"0";
             si.EnvironmentVariables["BD_COMPACT"]=prefs.Compact?"1":"0";
-            si.EnvironmentVariables["BD_GLOSSARY"] = glossaryBox.Checked ? "1" : "0"; si.EnvironmentVariables["BD_CODEX"] = codexBox.Checked ? "1" : "0";
-            si.EnvironmentVariables["BD_KEY"] = codexBox.Checked ? "" : keyBox.Text.Trim(); si.EnvironmentVariables["BD_URL"] = urlBox.Text.Trim(); si.EnvironmentVariables["BD_MODEL"] = modelBox.Text.Trim();
+            si.EnvironmentVariables["BD_GLOSSARY"] = glossaryBox.Checked ? "1" : "0"; si.EnvironmentVariables["BD_CODEX"] = "0";
+            si.EnvironmentVariables["BD_KEY"] = keyBox.Text.Trim(); si.EnvironmentVariables["BD_URL"] = urlBox.Text.Trim(); si.EnvironmentVariables["BD_MODEL"] = modelBox.Text.Trim();
             si.EnvironmentVariables["BD_FILE"] = file; si.EnvironmentVariables["BD_OUTPUT"] = output;
             si.EnvironmentVariables["BD_TO"] = target;
             si.EnvironmentVariables["BD_NAME"] = targetName;

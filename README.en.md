@@ -4,15 +4,15 @@
 
 NaiwaPDF (奶蛙PDF文献翻译) translates academic PDFs across multiple languages. It uses [BabelDOC](https://github.com/funstory-ai/BabelDOC) locally to process the layout and generate translated or side-by-side PDFs. You choose the translation service.
 
-## Download v2.0.2
+## Download v2.0.4
 
-**[Download for Windows x64](https://github.com/ethanking118/NaiwaPDF/releases/download/v2.0.2/NaiwaPDF-Setup-2.0.2-win-x64.exe)** · [Release notes and checksums](https://github.com/ethanking118/NaiwaPDF/releases/tag/v2.0.2) · [AGPL-3.0](LICENSE)
+**[Download for Windows x64](https://github.com/ethanking118/NaiwaPDF/releases/latest/download/NaiwaPDF-Setup.exe)** · [Release notes and checksums](https://github.com/ethanking118/NaiwaPDF/releases/latest) · [AGPL-3.0](LICENSE)
 
 Choose **Settings → General → Interface language** to switch between English, Simplified Chinese and the system default. This does not affect translation direction. A macOS version is planned.
 
-Use Windows 10 or 11 x64 with .NET Framework 4.8 and about 3 GB of free space. Download just the EXE. The installer is unsigned. Compare its SHA-256 hash with SHA256SUMS.txt before running it. Select Install to install Python and dependencies over the internet.
+Use Windows 10 or 11 x64 with .NET Framework 4.8 and about 3 GB of free space. Download just the EXE. The installer is unsigned. Compare its SHA-256 hash with SHA256SUMS.txt before running it. Choose your language and installation folder, then select Install. Python and dependencies download over the internet.
 
-![Language and automatic update settings](settings.en.png?v=2.0.2)
+![Language and automatic update settings](settings.en.png?v=2.0.4)
 
 The mascot looks around or waves while idle, runs along the progress bar during translation, and laughs when the PDF is ready.
 
@@ -26,7 +26,7 @@ By default, the app checks GitHub for stable releases at startup. Newer versions
 
 The source language is detected automatically. Choose from 63 target language and region presets, including Traditional Chinese for Taiwan and Hong Kong, Japanese, Korean, French, Russian, Portuguese and Vietnamese. Complex scripts including Arabic, Hebrew, Persian, Hindi and Thai are currently unsupported. Model and font support varies by language.
 
-![Translation workspace](preview.en.png?v=2.0.2)
+![Translation workspace](preview.en.png?v=2.0.4)
 
 ## Try one page
 
@@ -38,7 +38,6 @@ The source language is detected automatically. Choose from 63 target language an
 | Service | Setup | Usage |
 | --- | --- | --- |
 | Compatible API | Choose Compatible API. Enter a Chat Completions compatible base URL, model and key. Omit /chat/completions from the URL. | Provider rates apply. |
-| Codex | Install Codex CLI separately and sign in with an eligible ChatGPT account. | Uses your account quota. No subscription is included. |
 
 ## Glossary and quality checks
 
@@ -59,7 +58,7 @@ Thanks to [BabelDOC](https://github.com/funstory-ai/BabelDOC) and its contributo
 
 Use Glossary to select a language pair, edit terms or save a sample template. Existing terms take priority. Automatic extraction makes extra model requests and adds terms only when the language pair can be identified.
 
-[Download the glossary CSV template](https://github.com/ethanking118/NaiwaPDF/releases/download/v2.0.2/glossary-template.csv)
+[Download the glossary CSV template](https://github.com/ethanking118/NaiwaPDF/releases/latest/download/glossary-template.csv)
 
 Save your CSV as UTF-8. Keep the four column names on the first line. Each row lists the source language code, target language code, original term and translated term. Enclose any field containing a comma in double quotes. Legacy files with the `en,zh` header can still be imported.
 

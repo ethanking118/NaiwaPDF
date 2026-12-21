@@ -8,15 +8,22 @@ using System.IO;
 using System.Threading.Tasks;
 
 namespace BabelDOC {
-    sealed class HoneyField : Control {
+    interface I18nRefreshable { void RefreshI18n(); }
+    sealed class HoneyField : Control, I18nRefreshable {
         readonly Func<string> caption;
         readonly TextBox editor;
+        internal Action RefreshItems;
         bool hover;
         public HoneyField(Func<string> caption,TextBox editor=null) {
             this.caption=caption; this.editor=editor;
             Dock=DockStyle.Top; Height=38; Margin=Padding.Empty;
             Cursor=editor==null?Cursors.Hand:Cursors.IBeam;
             DoubleBuffered=true; ResizeRedraw=true;
+            // Control does not raise Click for mouse messages unless the
+            // standard click styles are enabled.  Without this, keyboard
+            // activation worked while real mouse clicks on language, output
+            // mode, and page fields were silently ignored.
+            SetStyle(ControlStyles.StandardClick|ControlStyles.StandardDoubleClick,true);
             if(editor!=null){
                 TabStop=false; editor.Dock=DockStyle.None;editor.BorderStyle=BorderStyle.None;
                 editor.BackColor=Theme.Log;editor.ForeColor=Theme.Ink;
@@ -48,6 +55,7 @@ namespace BabelDOC {
             using(var pen=new Pen(Theme.Accent,Math.Max(1,h/23f)))
                 g.DrawLines(pen,new[]{new Point(x-r,y-r/2),new Point(x,y+r/2),new Point(x+r,y-r/2)});
         }
+        public void RefreshI18n() { if(RefreshItems!=null) RefreshItems(); Invalidate(); }
     }
 
     partial class MainForm {
@@ -76,10 +84,23 @@ namespace BabelDOC {
         }
         HoneyField SelectField(ComboBox box){
             var field=new HoneyField(delegate{return box.GetItemText(box.SelectedItem);});
-            box.Visible=false;field.Controls.Add(box);
+            // Keep the ComboBox as a data model only.  Embedding a hidden native
+            // ComboBox inside the painted field caused it to capture mouse input
+            // on some DPI/layout combinations, making the language and output
+            // mode fields appear unclickable.  The list below is the sole editor.
+            var sourceItems=new System.Collections.Generic.List<string>();
+            foreach(var item in box.Items) sourceItems.Add(item==null?"":item.ToString());
+            field.Tag=sourceItems;
+            field.RefreshItems=delegate {
+                int selected=box.SelectedIndex;
+                box.BeginUpdate();
+                for(int i=0;i<sourceItems.Count;i++) box.Items[i]=I18n.TranslateControlText(sourceItems[i]);
+                if(selected>=0&&selected<box.Items.Count) box.SelectedIndex=selected;
+                box.EndUpdate();
+            };
             box.SelectedIndexChanged+=delegate{field.Invalidate();};
             box.EnabledChanged+=delegate{field.Enabled=box.Enabled;};
-            field.Click+=delegate{
+            Action open=delegate{
                 var list=new ListBox{Font=Font,BorderStyle=BorderStyle.None,BackColor=Theme.Log,
                     ForeColor=Theme.Ink,DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=field.Height*4/5,
                     Width=field.Width,IntegralHeight=false,Height=Math.Min(9,box.Items.Count)*(field.Height*4/5)};
@@ -96,8 +117,22 @@ namespace BabelDOC {
 
                 };
                 list.MouseClick+=delegate(object o,MouseEventArgs e){if(list.IndexFromPoint(e.Location)>=0)choose();};
+                list.MouseDown+=delegate(object o,MouseEventArgs e){
+                    if(e.Button==MouseButtons.Left){int i=list.IndexFromPoint(e.Location);if(i>=0)list.SelectedIndex=i;}
+                };
+                list.MouseUp+=delegate(object o,MouseEventArgs e){if(e.Button==MouseButtons.Left&&list.IndexFromPoint(e.Location)>=0)choose();};
                 list.KeyDown+=delegate(object o,KeyEventArgs e){if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;choose();}};
                 Popup(field,list,list);
+            };
+            // A plain Control receives MouseDown/MouseUp but does not reliably
+            // synthesize Click on every WinForms/DPI combination.  Open from
+            // MouseUp and explicitly support keyboard activation.
+            field.MouseUp+=delegate(object sender,MouseEventArgs e){
+                if(e.Button!=MouseButtons.Left)return;
+                open();
+            };
+            field.KeyDown+=delegate(object sender,KeyEventArgs e){
+                if(e.KeyCode==Keys.Enter||e.KeyCode==Keys.Space||e.KeyCode==Keys.Down){e.SuppressKeyPress=true;open();}
             };
             return field;
         }
