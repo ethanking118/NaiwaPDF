@@ -21,7 +21,7 @@ partial class MainForm {
     bool loading=true;
     ComboBox language, direction, format, codexModel;
     Button serviceApi,serviceCodex;
-    TextBox folderDefault, customTarget;
+    TextBox folderDefault;
     CheckBox autoOpen, notify, updates, check, compact, local, cleanup;
     static Button ActionButton(string text,Action click,bool primary=false) {
         var b=ButtonOf(text,primary);
@@ -114,16 +114,11 @@ partial class MainForm {
         t=(TableLayoutPanel)panes[2].Controls[0];
         direction=Choice(t,"默认目标语言",Targets);
         direction.DropDownWidth=310;
-        customTarget=Input("");customTarget.MaxLength=5;
-        Field(t,"自定义语言代码",new HoneyField(null,customTarget));
-        customTarget.TextChanged+=delegate{if(!loading)Persist();};
-        Note(t,"例如 is（冰岛语）、ga（爱尔兰语）或 es-MX（墨西哥西班牙语）。");
-        Note(t,"暂不支持阿拉伯语、希伯来语、波斯语、乌尔都语、印地语、孟加拉语、泰米尔语和泰语等复杂排版。");
         format=Choice(t,"默认输出模式","双语和纯译文","仅纯译文","仅双语");
         direction.SelectedIndexChanged+=delegate{if(!loading){toBox.SelectedIndex=direction.SelectedIndex;Persist();}};
         format.SelectedIndexChanged+=delegate{if(!loading){modeBox.SelectedIndex=format.SelectedIndex;Persist();}};
         check=Toggle(t,"检查英译中漏译");compact=Toggle(t,"节省 API 用量");
-        Gap(t,12);Note(t,"自动识别原文。中英词库仅在识别到英语与简体中文互译时启用。");
+        Gap(t,12);Note(t,"明确识别原文语言后，应用对应语言的术语。");
         t=(TableLayoutPanel)panes[3].Controls[0];
         local=Toggle(t,"使用本地术语库");glossaryBox=Toggle(t,"自动收录新术语");
         Gap(t,12);Note(t,"收录会额外请求模型。已有译法始终保留，已删除的词条不会自动恢复。");
@@ -186,7 +181,7 @@ partial class MainForm {
         urlBox.Text=config.Url;modelBox.Text=config.Model;keyBox.Text=config.Key;
         codexModel.SelectedIndex=prefs.CodexModel;codexBox.Checked=config.UseCodex;UpdateServiceMode();
         glossaryBox.Checked=config.Glossary;local.Checked=prefs.Local;
-        customTarget.Text=prefs.CustomTarget;language.SelectedIndex=prefs.Language;direction.SelectedIndex=toBox.SelectedIndex=prefs.Direction;
+        language.SelectedIndex=prefs.Language;direction.SelectedIndex=toBox.SelectedIndex=prefs.Direction;
         format.SelectedIndex=modeBox.SelectedIndex=prefs.Format;
         folderDefault.Text=outputBox.Text=prefs.Folder;
         autoOpen.Checked=prefs.Open;notify.Checked=prefs.Notify;updates.Checked=prefs.Updates;
@@ -195,7 +190,7 @@ partial class MainForm {
     }
     void Persist(){
         if(loading)return;
-        prefs.CustomTarget=customTarget.Text.Trim();prefs.Language=language.SelectedIndex;prefs.Direction=direction.SelectedIndex;prefs.Format=format.SelectedIndex;
+        prefs.CustomTarget="";prefs.Language=language.SelectedIndex;prefs.Direction=direction.SelectedIndex;prefs.Format=format.SelectedIndex;
         prefs.Folder=folderDefault.Text;prefs.Open=autoOpen.Checked;prefs.Notify=notify.Checked;
         prefs.Updates=updates.Checked;prefs.Check=check.Checked;prefs.Compact=compact.Checked;
         prefs.Local=local.Checked;prefs.Cleanup=cleanup.Checked;config.Glossary=glossaryBox.Checked;

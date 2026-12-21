@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("奶蛙文献翻译 · 在线安装")]
 [assembly: AssemblyProduct("奶蛙文献翻译")]
-[assembly: AssemblyVersion("2.0.1.0")]
+[assembly: AssemblyVersion("2.0.2.0")]
 class Setup : Form {
     const string App="奶蛙文献翻译";
     const string Wheel="https://files.pythonhosted.org/packages/a4/2b/b29510efa1e6f409db105dbdafbd942ca3a2b638bef682ff2e5b9f6e4021/uv-0.10.8-py3-none-win_amd64.whl";
@@ -50,7 +50,7 @@ class Setup : Form {
         using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("NaiwaPDF.ico"))
         using(var i=new Icon(s,128,128)) Controls.Add(new PictureBox{Image=i.ToBitmap(),SizeMode=PictureBoxSizeMode.Zoom,Bounds=new Rectangle(23,15,66,66)});
         Controls.Add(new Label{Text=I18n.T(App),Font=new Font(Font.FontFamily,18,FontStyle.Bold),Bounds=new Rectangle(100,26,405,42)});
-        Controls.Add(new Label{Text=I18n.English?"Windows x64   ·   v2.0.1   ·   Current user\nDownloads components and adds desktop and Start shortcuts.":"Windows x64   ·   v2.0.1   ·   仅安装到当前账户\n将联网下载 Python 和翻译组件，并创建桌面及开始菜单快捷方式。",Bounds=new Rectangle(26,88,496,55)});
+        Controls.Add(new Label{Text=I18n.English?"Windows x64   ·   v2.0.2   ·   Current user\nDownloads components and adds desktop and Start shortcuts.":"Windows x64   ·   v2.0.2   ·   仅安装到当前账户\n将联网下载 Python 和翻译组件，并创建桌面及开始菜单快捷方式。",Bounds=new Rectangle(26,88,496,55)});
         assets.Text=I18n.T("同时下载版面模型和字体（推荐，约 350 MB）");assets.Checked=true;
         assets.Bounds=new Rectangle(26,146,492,32);Controls.Add(assets);
         status.Text=I18n.T("请先关闭旧版软件，并预留约 3 GB 空间。");status.Bounds=new Rectangle(26,188,492,46);Controls.Add(status);
@@ -142,7 +142,7 @@ class Setup : Form {
         if((File.GetAttributes(root)&FileAttributes.ReparsePoint)!=0)throw new IOException(I18n.T("安装目录不能是链接。"));
         string marker=Path.Combine(root,".naiwa-install");
         if(!File.Exists(marker)&&Directory.GetFileSystemEntries(root).Length>0)throw new IOException(I18n.T("目标目录非空，请先检查 ")+root);
-        File.WriteAllText(marker,"2.0.1");
+        File.WriteAllText(marker,"2.0.2");
         Stage(I18n.T("1 / 5   正在解包并校验安装工具…"));
         var asm=Assembly.GetExecutingAssembly();
         foreach(string name in asm.GetManifestResourceNames()){

@@ -2,20 +2,20 @@
 
 ## 一、普通用户安装
 
-1. 在 [Releases](https://github.com/ethanking118/NaiwaPDF/releases) 中下载 `NaiwaPDF-Setup-2.0.1-win-x64.exe`。只需这一个文件。建议使用 Windows 10/11 x64 和 .NET Framework 4.8，关闭旧版后运行。
+1. 在 [Releases](https://github.com/ethanking118/NaiwaPDF/releases) 中下载 `NaiwaPDF-Setup-2.0.2-win-x64.exe`。只需这一个文件。建议使用 Windows 10/11 x64 和 .NET Framework 4.8，关闭旧版后运行。
 2. 可选校验：在下载目录打开 PowerShell，执行下方命令，与同一版本的 `SHA256SUMS.txt` 对照。校验不一致时停止安装。
 3. 点击「开始安装」。建议保留下载模型与字体的选项。取消勾选后，首次处理 PDF 仍可能需要联网下载资源。
 4. 安装完成后点击「启动软件」，或从桌面、开始菜单打开「奶蛙文献翻译」。无需管理员权限。此程序没有数字签名，请仅从可信发布页下载。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\NaiwaPDF-Setup-2.0.1-win-x64.exe
+Get-FileHash -Algorithm SHA256 -LiteralPath .\NaiwaPDF-Setup-2.0.2-win-x64.exe
 ```
 
 安装器解包客户端，从 PyPI 下载 Windows x64 的 uv 0.10.8 并核对 SHA-256，通过 uv 安装 Python 3.12.13 与锁定依赖，再验证引擎。模型和字体由 BabelDOC 下载。需能访问 PyPI、GitHub 及上游资源站点。安装器不依赖本机已有的 Python，也不需要 Git 或 VS Code。
 
 ## 二、配置翻译服务
 
-翻译任务自动识别原文语言。选择目标语言后，点击页数可指定范围，例如 1,3,8-15。自定义语言代码在「设置 → 翻译偏好」填写，例如 is、ga、es-MX。复杂文字排版暂不支持阿拉伯语、希伯来语、波斯语、印地语、泰语等。中英文词库仅用于英语与简体中文互译。
+翻译任务自动识别原文语言。选择目标语言后，点击页数可指定范围，例如 1,3,8-15。目标语言使用预设列表。语言限制和多语言词库的用法见 [README](README.md)。
 
 **API 模式**　打开「设置 → 翻译服务 → 兼容 API」。填写服务商给出的 API 根地址（需支持 /chat/completions），例如 `https://api.openai.com/v1`，不要追加 `/chat/completions`。模型名称按服务商控制台填写。远端需 HTTPS，回环地址支持 HTTP。保存后测试连接。付费接口会消耗余额。
 

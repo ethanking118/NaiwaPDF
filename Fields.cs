@@ -66,13 +66,16 @@ namespace BabelDOC {
                 if(IsHandleCreated&&!IsDisposed)BeginInvoke((MethodInvoker)delegate{menu.Dispose();});
                 else menu.Dispose();
             };
-            menu.Show(anchor,new Point(0,anchor.Height+3));focus.Focus();
+            Point below = anchor.PointToScreen(new Point(0,anchor.Height+3));
+            Rectangle area = Screen.FromControl(anchor).WorkingArea;
+            int left = Math.Max(area.Left, Math.Min(below.X, area.Right - body.Width));
+            int top = below.Y + body.Height <= area.Bottom
+                ? below.Y : Math.Max(area.Top, below.Y - anchor.Height - body.Height - 6);
+            menu.Show(new Point(left,top));
+            focus.Focus();
         }
         HoneyField SelectField(ComboBox box){
-            var field=new HoneyField(delegate{
-                return box==toBox && box.SelectedIndex==Codes.Length-1 && customTarget!=null && customTarget.Text.Length>0
-                    ? box.GetItemText(box.SelectedItem)+"  "+customTarget.Text : box.GetItemText(box.SelectedItem);
-            });
+            var field=new HoneyField(delegate{return box.GetItemText(box.SelectedItem);});
             box.Visible=false;field.Controls.Add(box);
             box.SelectedIndexChanged+=delegate{field.Invalidate();};
             box.EnabledChanged+=delegate{field.Enabled=box.Enabled;};
@@ -90,9 +93,7 @@ namespace BabelDOC {
                 Action choose=delegate{
                     int n=list.SelectedIndex;if(n<0)return;
                     var current=flyout; if(current!=null)current.Close();box.SelectedIndex=n;field.Invalidate();
-                    if(box==toBox && n==Codes.Length-1 && customTarget.Text.Trim()==""){
-                        ShowPage(true);SelectPane(2);customTarget.Focus();
-                    }
+
                 };
                 list.MouseClick+=delegate(object o,MouseEventArgs e){if(list.IndexFromPoint(e.Location)>=0)choose();};
                 list.KeyDown+=delegate(object o,KeyEventArgs e){if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;choose();}};
@@ -101,6 +102,7 @@ namespace BabelDOC {
             return field;
         }
         async void ReadPages(string path){
+            if(flyout!=null)flyout.Close();
             int id=++requestId;pageRange="";totalPages=-1;pageField.Invalidate();
             int count=await Task.Run(delegate{
                 try{
@@ -129,11 +131,19 @@ namespace BabelDOC {
         }
         string PageSummary(){
             if(totalPages<0)return I18n.T("正在读取…");
-            if(totalPages==0)return fileBox.FileName==""?I18n.T("全部页面"):I18n.T("无法读取页数");
+            if(totalPages==0)return fileBox.FileName==""?I18n.T("选择 PDF 查看页数"):I18n.T("无法读取页数 · 点击重试");
             return PageCount(pageRange,totalPages)+" of "+totalPages+(pageRange==""?"":"    "+pageRange);
         }
         void PickPages(){
-            if(totalPages<=0)return;
+            if(fileBox.FileName==""){fileBox.Browse();return;}
+            if(totalPages<0){Warn(I18n.T("正在读取 PDF 页数，请稍候。"));return;}
+            if(totalPages==0){
+                var action=MessageBox.Show(this,I18n.T("无法读取页数。要重试当前 PDF 吗？选择「否」可打开其他 PDF。"),
+                    I18n.T("翻译页数"),MessageBoxButtons.YesNoCancel,MessageBoxIcon.Warning);
+                if(action==DialogResult.Yes)ReadPages(fileBox.FileName);
+                if(action==DialogResult.No)fileBox.Browse();
+                return;
+            }
             int h=pageField.Height,w=Math.Max(h*7,pageField.Width),x=h/3;
             var panel=new Panel{Size=new Size(w,h*4),BackColor=Theme.Log,Font=Font};
             var hint=new Label{Text=I18n.T("指定页面范围"),Bounds=new Rectangle(x,0,w-2*x,h),TextAlign=ContentAlignment.MiddleLeft};

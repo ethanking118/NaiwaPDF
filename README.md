@@ -6,19 +6,19 @@
 
 奶蛙PDF文献翻译是一款基于 BabelDOC 的本地学术文献翻译工具，支持多语言 PDF 翻译、双语对照、本地学术词库及多种 AI 翻译服务。
 
-**v2.0.1**　当前仅提供 Windows x64 安装包。macOS 版处于规划阶段。
+**v2.0.2**　当前仅提供 Windows x64 安装包。macOS 版处于规划阶段。
 
 把一篇可复制文字的 PDF 拖进窗口，选定页码，即可生成纯译文或原文与译文并排的对照版。软件基于 [BabelDOC](https://github.com/funstory-ai/BabelDOC) 解析、排版和生成 PDF，翻译服务由你选择。
 
 ## 下载 Windows 版
 
-**[下载安装包 · Windows x64](https://github.com/ethanking118/NaiwaPDF/releases/download/v2.0.1/NaiwaPDF-Setup-2.0.1-win-x64.exe)**　·　[版本说明与校验文件](https://github.com/ethanking118/NaiwaPDF/releases/tag/v2.0.1)　·　[AGPL-3.0](LICENSE)
+**[下载安装包 · Windows x64](https://github.com/ethanking118/NaiwaPDF/releases/download/v2.0.2/NaiwaPDF-Setup-2.0.2-win-x64.exe)**　·　[版本说明与校验文件](https://github.com/ethanking118/NaiwaPDF/releases/tag/v2.0.2)　·　[AGPL-3.0](LICENSE)
 
-在本仓库首页打开 **Releases → 最新版本 → Assets**，点击 **`NaiwaPDF-Setup-2.0.1-win-x64.exe`**。这是唯一需要下载的安装文件。GitHub 自动生成的 Source code 压缩包供开发者使用。
+在本仓库首页打开 **Releases → 最新版本 → Assets**，点击 **`NaiwaPDF-Setup-2.0.2-win-x64.exe`**。这是唯一需要下载的安装文件。GitHub 自动生成的 Source code 压缩包供开发者使用。
 
 适用于 Windows 10 / 11 x64、.NET Framework 4.8。安装时需要联网，建议预留 3 GB 空间。安装器会自动准备独立的 Python 环境和翻译组件，无需自行安装开发工具。程序未签名，下载后可对照同一 Release 的 SHA256SUMS.txt 核验文件。详见 [安装与部署](DEPLOY.md)。
 
-![奶蛙文献翻译的 PDF 拖放区、翻译选项与运行日志](preview.png?v=2.0.1)
+![奶蛙文献翻译的 PDF 拖放区、翻译选项与运行日志](preview.png?v=2.0.2)
 
 奶蛙会在进度条上方东张西望或摆手，翻译时跟着进度奔跑，完成后捧腹大笑。
 
@@ -32,9 +32,9 @@
 
 ## 语言与页码
 
-原文语言自动识别。目标语言提供 37 个预设，包含台湾和香港繁中、日语、韩语、法语、俄语、葡萄牙语、越南语等。选择自定义后，在「设置 → 翻译偏好」输入 Windows 识别的语言代码，例如 is、ga、es-MX。复杂文字排版暂不支持阿拉伯语、希伯来语、波斯语、印地语、泰语等。模型与字体对各语言的支持程度可能不同。中英文词库仅在英语与简体中文互译时启用。
+原文语言自动识别。可从 63 个目标语言及地区预设中选择，包含台湾和香港繁中、日语、韩语、法语、俄语、葡萄牙语、越南语等。复杂文字排版暂不支持阿拉伯语、希伯来语、波斯语、印地语、泰语等。模型与字体对各语言的支持程度可能不同。
 
-![翻译偏好](pref.png?v=2.0.1)
+![翻译偏好](pref.png?v=2.0.2)
 
 ## 用一页论文试译
 
@@ -48,7 +48,21 @@
 | Codex | 本机安装可用的 Codex CLI，通过 ChatGPT 登录，账号可使用程序指定的模型 | 消耗对应账号额度。安装器不附送订阅 |
 | 兼容 API | 选择兼容 API，填写支持 Chat Completions 的服务商提供的 Base URL、模型名和自己的 API Key | 按服务商规则计费，日志显示接口返回的用量 |
 
-**文献术语**　打开「学术词库」可搜索和维护中英文词条。新用户从空库开始。开启「自动收录新术语」会增加模型请求，成功后只新增词条，已有译法优先。关闭收录后仍可使用本地匹配。
+## 学术词库与 CSV
+
+词条按源语言和目标语言配对保存。进入「学术词库」可选择语言组合、编辑词条、保存模板并导入或导出 CSV。自动收录会增加模型请求，仅在能识别语言组合时记录新词。已有译法优先。
+
+[下载学术词库模板 CSV](https://github.com/ethanking118/NaiwaPDF/releases/download/v2.0.2/glossary-template.csv)
+
+CSV 使用 UTF-8 编码，首行保留四列标题。每行填写源语言代码、目标语言代码、原词、译词。用逗号分隔，术语本身包含逗号时用双引号包住整项。旧的 `en,zh` 两列表仍可导入。
+
+```csv
+source_lang,target_lang,source_term,target_term
+en,zh,difference-in-differences,双重差分法
+en,ja,instrumental variable,操作変数
+fr,en,coût marginal,marginal cost
+en,zh,"mean, median and mode","均值、中位数和众数"
+```
 
 **翻译检查**　英译中时，软件会检查较长的独立英文段落。发现疑似漏译会在结果目录附上检查清单。参考文献可能被标记，短句和图片里的文字也可能漏检。扫描件建议先做 OCR，多栏、脚注和公式请人工复核。
 

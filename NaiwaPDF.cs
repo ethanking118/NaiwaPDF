@@ -11,7 +11,7 @@ using System.Threading;
 using System.Windows.Forms;
 using System.Web.Script.Serialization;
 
-[assembly: System.Reflection.AssemblyVersion("2.0.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.2.0")]
 [assembly: System.Reflection.AssemblyDescription("奶蛙文献翻译，一款基于 BabelDOC 的本地学术文献翻译工具，支持多语言 PDF 翻译、双语对照、本地学术词库及多种 AI 翻译服务。")]
 [assembly: System.Reflection.AssemblyTitle("奶蛙文献翻译")]
 [assembly: System.Reflection.AssemblyProduct("奶蛙文献翻译")]
@@ -267,7 +267,7 @@ namespace BabelDOC
             using (Font f = Theme.Font(19, FontStyle.Bold))
                 TextRenderer.DrawText(g, I18n.T("奶蛙PDF文献翻译"), f, new Point(px(88), px(10)), Theme.Ink);
             using (Font f = Theme.Font(9, FontStyle.Regular))
-                TextRenderer.DrawText(g, I18n.T("PDF 翻译工作台  ·  v2.0.1"), f, new Point(px(90), px(48)), Theme.Muted);
+                TextRenderer.DrawText(g, I18n.T("PDF 翻译工作台  ·  v2.0.2"), f, new Point(px(90), px(48)), Theme.Muted);
         }
     }
 
@@ -293,6 +293,10 @@ namespace BabelDOC
                 s.Glossary = lines.Length >= 5 && lines[4] == "on"; s.UseCodex = lines.Length >= 4 && lines[3] == "codex";
                 if(lines.Length==6)s.Options=new JavaScriptSerializer().Deserialize<Preferences>(lines[5])??new Preferences();
                 if(s.Options.Language<0||s.Options.Language>2)s.Options.Language=0;
+                if(s.Options.Direction==37&&!String.IsNullOrWhiteSpace(s.Options.CustomTarget)){
+                    string old=(s.Options.CustomTarget??"").Trim();
+                    s.Options.Direction=Array.FindIndex(MainForm.Codes,c=>String.Equals(c,old,StringComparison.OrdinalIgnoreCase));
+                }
                 if(s.Options.Direction<0||s.Options.Direction>=MainForm.Codes.Length)s.Options.Direction=0;
                 if(s.Options.Format<0||s.Options.Format>2)s.Options.Format=0;
                 if(s.Options.CodexModel<0||s.Options.CodexModel>1)s.Options.CodexModel=0;
@@ -322,6 +326,13 @@ namespace BabelDOC
         public int id { get; set; }
         public string en { get; set; }
         public string zh { get; set; }
+        public string source_lang { get; set; }
+        public string target_lang { get; set; }
+        public string languages { get { return LanguageName(source_lang) + " → " + LanguageName(target_lang); } }
+        static string LanguageName(string code) {
+            int i = Array.IndexOf(MainForm.Codes, code);
+            return i < 0 ? code : I18n.T(MainForm.Targets[i]);
+        }
         public string origin { get; set; }
     }
     class TermsReply
@@ -333,6 +344,7 @@ namespace BabelDOC
     class TermsForm : Form
     {
         TextBox search, english, chinese;
+        ComboBox sourceLang, targetLang;
         DataGridView grid;
         Label count, origin, state;
         Button add, refresh, save, delete;
@@ -367,14 +379,18 @@ namespace BabelDOC
             TableLayoutPanel title = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, Margin = new Padding(0, 0, 0, 10) };
             title.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             Row(title, Caption(I18n.T("学术词库"), 17, true, Theme.Ink));
-            Row(title, Caption(I18n.T("输入英文或中文搜索词条。翻译时优先使用本地译法。"), 9, false, Theme.Muted));
+            Row(title, Caption(I18n.T("按术语或语言代码搜索，例如 ja、zh-TW 或机会成本。"), 9, false, Theme.Muted));
             root.Controls.Add(title, 0, 0);
-            TableLayoutPanel tools = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Margin = new Padding(0, 0, 0, 12) };
+            TableLayoutPanel tools = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 4, Margin = new Padding(0, 0, 0, 12) };
             tools.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112)); tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
-            search = Entry(); search.Margin = new Padding(0, 4, 10, 0); search.AccessibleName = I18n.T("搜索英文或中文");
+            tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+            var template = MainForm.ButtonOf(I18n.T("保存 CSV 模板"), false);
+            template.Dock = DockStyle.Fill;
+            template.Click += delegate { SaveTemplate(); };
+            search = Entry(); search.Margin = new Padding(0, 4, 10, 0); search.AccessibleName = I18n.T("搜索术语或语言代码");
             add = MainForm.ButtonOf(I18n.T("新增术语"), true); add.Dock = DockStyle.Fill; add.Margin = new Padding(0, 0, 8, 0);
             refresh = MainForm.ButtonOf(I18n.T("刷新"), false); refresh.Dock = DockStyle.Fill; refresh.Margin = Padding.Empty;
-            tools.Controls.Add(search, 0, 0); tools.Controls.Add(add, 1, 0); tools.Controls.Add(refresh, 2, 0); root.Controls.Add(tools, 0, 1);
+            tools.Controls.Add(search, 0, 0); tools.Controls.Add(add, 1, 0); tools.Controls.Add(refresh, 2, 0); tools.Controls.Add(template,3,0); root.Controls.Add(tools, 0, 1);
             search.Text = ""; search.TextChanged += delegate { Render(editingId, null, null); };
             TableLayoutPanel body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64)); body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36));
@@ -395,16 +411,22 @@ namespace BabelDOC
             grid.DefaultCellStyle.SelectionBackColor = Theme.AccentPale; grid.DefaultCellStyle.SelectionForeColor = Theme.Ink;
             grid.ColumnHeadersDefaultCellStyle.BackColor = Theme.Header; grid.ColumnHeadersDefaultCellStyle.ForeColor = Theme.Ink;
             grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Theme.Header; grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = Theme.Ink;
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = I18n.T("英文"), DataPropertyName = "en", FillWeight = 42 });
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = I18n.T("中文"), DataPropertyName = "zh", FillWeight = 36 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = I18n.T("原文术语"), DataPropertyName = "en", FillWeight = 33 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = I18n.T("译文术语"), DataPropertyName = "zh", FillWeight = 33 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = I18n.T("语言方向"), DataPropertyName = "languages", FillWeight = 34 });
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = I18n.T("来源"), DataPropertyName = "origin", AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells });
             list.Controls.Add(grid, 0, 1);
             TableLayoutPanel editor = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, BackColor = Theme.White, ColumnCount = 1 };
             editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); editCard.Controls.Add(editor);
             Row(editor, Caption(I18n.T("术语编辑"), 13, true, Theme.Ink));
             origin = Caption(I18n.T("新增术语"), 9, false, Theme.Muted); Row(editor, origin);
-            Row(editor, Caption(I18n.T("英文术语"), 10, true, Theme.Ink)); english = Entry(); Row(editor, english);
-            Row(editor, new Panel { Height = 12 }); Row(editor, Caption(I18n.T("中文译法"), 10, true, Theme.Ink)); chinese = Entry(); Row(editor, chinese);
+            sourceLang = LanguagePicker(1, "原文语言"); targetLang = LanguagePicker(0, "译文语言");
+            Row(editor, Caption(I18n.T("原文语言"), 10, true, Theme.Ink)); Row(editor, sourceLang);
+            Row(editor, new Panel { Height = 8 });
+            Row(editor, Caption(I18n.T("译文语言"), 10, true, Theme.Ink)); Row(editor, targetLang);
+            Row(editor, new Panel { Height = 8 });
+            Row(editor, Caption(I18n.T("原文术语"), 10, true, Theme.Ink)); english = Entry(); Row(editor, english);
+            Row(editor, new Panel { Height = 12 }); Row(editor, Caption(I18n.T("译文术语"), 10, true, Theme.Ink)); chinese = Entry(); Row(editor, chinese);
             Row(editor, new Panel { Height = 16 });
             save = MainForm.ButtonOf(I18n.T("保存术语"), true); save.Dock = DockStyle.Fill; save.Margin = new Padding(0, 0, 0, 8); Row(editor, save);
             delete = MainForm.ButtonOf(I18n.T("删除术语"), false); delete.Dock = DockStyle.Fill; delete.Margin = Padding.Empty; Row(editor, delete);
@@ -420,6 +442,10 @@ namespace BabelDOC
             TermRow row = grid.SelectedRows.Count > 0 ? grid.SelectedRows[0].DataBoundItem as TermRow : null;
             editingId = row == null ? 0 : row.id;
             english.Text = row == null ? "" : row.en ?? ""; chinese.Text = row == null ? "" : row.zh ?? "";
+            if(row != null) {
+                sourceLang.SelectedIndex = Array.IndexOf(MainForm.Codes,row.source_lang);
+                targetLang.SelectedIndex = Array.IndexOf(MainForm.Codes,row.target_lang);
+            }
             origin.Text = row == null ? I18n.T("新增术语") : I18n.T("来源 · ") + (row.origin ?? I18n.T("未知"));
             delete.Enabled = !busy && editingId != 0;
         }
@@ -431,7 +457,10 @@ namespace BabelDOC
             foreach (TermRow row in rows)
             {
                 if (q.Length > 0 && (row.en ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 &&
-                    (row.zh ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    (row.zh ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 &&
+                    (row.source_lang ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 &&
+                    (row.target_lang ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0 &&
+                    (row.languages ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
                 if ((preferred != 0 && row.id == preferred) || (en != null && String.Equals(row.en, en, StringComparison.OrdinalIgnoreCase) && row.zh == zh)) index = visible.Count;
                 visible.Add(row);
             }
@@ -455,11 +484,34 @@ namespace BabelDOC
             binding = true; grid.ClearSelection(); grid.CurrentCell = null; binding = false;
             editingId = 0; english.Clear(); chinese.Clear(); origin.Text = I18n.T("新增术语"); delete.Enabled = false; english.Focus();
         }
+        static ComboBox LanguagePicker(int selected, string label) {
+            var picker = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList,
+                                         AccessibleName = I18n.T(label), MaxDropDownItems = 12 };
+            picker.Items.AddRange(Array.ConvertAll(MainForm.Targets, I18n.T));
+            picker.SelectedIndex = selected;
+            return picker;
+        }
+        void SaveTemplate() {
+            using(var dlg = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "NaiwaPDF-glossary-template.csv" }) {
+                if(dlg.ShowDialog(this) != DialogResult.OK) return;
+                try {
+                    File.Copy(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "glossary-template.csv"), dlg.FileName, true);
+                    state.Text = I18n.T("已保存 CSV 模板。");
+                }
+                catch(IOException) { state.Text = I18n.T("无法保存 CSV 模板，请检查目标文件夹。"); }
+                catch(UnauthorizedAccessException) { state.Text = I18n.T("无法保存 CSV 模板，请检查目标文件夹。"); }
+            }
+        }
         void SaveEntry()
         {
             string en = english.Text.Trim(), zh = chinese.Text.Trim();
-            if (en.Length == 0 || zh.Length == 0) { MessageBox.Show(this, I18n.T("请填写英文术语和中文译法。"), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
-            Request(new { action = "save", id = editingId, en = en, zh = zh }, editingId, en, zh);
+            if (en.Length == 0 || zh.Length == 0) { MessageBox.Show(this, I18n.T("请填写原文术语和译文术语。"), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            if (sourceLang.SelectedIndex < 0 || targetLang.SelectedIndex < 0 || sourceLang.SelectedIndex == targetLang.SelectedIndex) {
+                MessageBox.Show(this, I18n.T("原文语言与译文语言必须不同。"),Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                return;
+            }
+            Request(new { action = "save", id = editingId, source_term = en, target_term = zh,
+                          source_lang = MainForm.Codes[sourceLang.SelectedIndex], target_lang = MainForm.Codes[targetLang.SelectedIndex] }, editingId, en, zh);
         }
         void DeleteEntry()
         {
@@ -470,7 +522,7 @@ namespace BabelDOC
         void SetBusy(bool value)
         {
             busy = value; add.Enabled = refresh.Enabled = save.Enabled = !value;
-            delete.Enabled = !value && editingId != 0; search.Enabled = grid.Enabled = english.Enabled = chinese.Enabled = !value;
+            delete.Enabled = !value && editingId != 0; search.Enabled = grid.Enabled = english.Enabled = chinese.Enabled = sourceLang.Enabled = targetLang.Enabled = !value;
         }
         void Request(object payload, int preferred, string en, string zh)
         {
@@ -537,7 +589,7 @@ namespace BabelDOC
             Dock = DockStyle.Top; Height = 160; Margin = new Padding(0,0,0,14);
             BackColor = Theme.White;
         }
-        void Choose(string path)
+        internal void Choose(string path)
         {
             if (!Enabled || !File.Exists(path)) return;
             FileName = path; tip.SetToolTip(this,path); AccessibleDescription = path;
@@ -546,6 +598,9 @@ namespace BabelDOC
         protected override void OnClick(EventArgs e)
         {
             base.OnClick(e);
+            Browse();
+        }
+        internal void Browse(){
             using (OpenFileDialog d = new OpenFileDialog { Filter = I18n.T("PDF 文档 (*.pdf)|*.pdf") })
                 if (d.ShowDialog(this) == DialogResult.OK) Choose(d.FileName);
         }
@@ -628,24 +683,13 @@ namespace BabelDOC
         TextBox outputBox, urlBox, modelBox, keyBox;
         CheckBox codexBox, glossaryBox;
         ComboBox toBox;
-        internal static readonly string[] Codes = {"zh", "en", "zh-TW", "zh-HK", "ja", "ko", "fr", "pl", "ru", "pt-PT", "pt-BR", "vi", "de", "es", "it", "nl", "uk", "tr", "sv", "da", "fi", "no", "cs", "sk", "hu", "ro", "id", "ms", "el", "bg", "hr", "sl", "ca", "et", "lv", "lt", "sw", ""};
-        static readonly string[] Targets = {"简体中文", "英文", "繁体中文（台湾）", "繁体中文（香港）", "日语", "韩语", "法语", "波兰语", "俄语", "葡萄牙语（葡萄牙）", "葡萄牙语（巴西）", "越南语", "德语", "西班牙语", "意大利语", "荷兰语", "乌克兰语", "土耳其语", "瑞典语", "丹麦语", "芬兰语", "挪威语", "捷克语", "斯洛伐克语", "匈牙利语", "罗马尼亚语", "印尼语", "马来语", "希腊语", "保加利亚语", "克罗地亚语", "斯洛文尼亚语", "加泰罗尼亚语", "爱沙尼亚语", "拉脱维亚语", "立陶宛语", "斯瓦希里语", "自定义…"};
+        internal static readonly string[] Codes = {"zh", "en", "zh-TW", "zh-HK", "ja", "ko", "fr", "pl", "ru", "pt-PT", "pt-BR", "vi", "de", "es", "it", "nl", "uk", "tr", "sv", "da", "fi", "no", "cs", "sk", "hu", "ro", "id", "ms", "el", "bg", "hr", "sl", "ca", "et", "lv", "lt", "sw", "is", "ga", "es-MX", "es-419", "eu", "gl", "af", "sq", "bs", "sr-Latn", "sr-Cyrl", "mk", "be", "kk", "ky", "uz-Latn", "az-Latn", "ka", "hy", "mn", "tl", "cy", "la", "mt", "lb", "rm"};
+        internal static readonly string[] Targets = {"简体中文", "英文", "繁体中文（台湾）", "繁体中文（香港）", "日语", "韩语", "法语", "波兰语", "俄语", "葡萄牙语（葡萄牙）", "葡萄牙语（巴西）", "越南语", "德语", "西班牙语", "意大利语", "荷兰语", "乌克兰语", "土耳其语", "瑞典语", "丹麦语", "芬兰语", "挪威语", "捷克语", "斯洛伐克语", "匈牙利语", "罗马尼亚语", "印尼语", "马来语", "希腊语", "保加利亚语", "克罗地亚语", "斯洛文尼亚语", "加泰罗尼亚语", "爱沙尼亚语", "拉脱维亚语", "立陶宛语", "斯瓦希里语", "冰岛语", "爱尔兰语", "西班牙语（墨西哥）", "西班牙语（拉丁美洲）", "巴斯克语", "加利西亚语", "南非荷兰语", "阿尔巴尼亚语", "波斯尼亚语", "塞尔维亚语（拉丁字母）", "塞尔维亚语（西里尔字母）", "马其顿语", "白俄罗斯语", "哈萨克语（西里尔字母）", "吉尔吉斯语", "乌兹别克语（拉丁字母）", "阿塞拜疆语（拉丁字母）", "格鲁吉亚语", "亚美尼亚语", "蒙古语（西里尔字母）", "菲律宾语（塔加洛语）", "威尔士语", "拉丁语", "马耳他语", "卢森堡语", "罗曼什语"};
+        static readonly string[] ExtraEnglishTargets = {"Icelandic", "Irish", "", "", "Basque", "Galician", "Afrikaans", "Albanian", "", "", "", "Macedonian", "Belarusian", "", "Kyrgyz", "", "", "Georgian", "Armenian", "", "", "Welsh", "Latin", "Maltese", "Luxembourgish", "Romansh"};
         string TargetCode(out string name) {
-            name="";
-            int n=toBox.SelectedIndex;
-            if(n<0)return "";
-            if(Codes[n]!="")return Codes[n];
-            var id=customTarget.Text.Trim();
-            if(!Regex.IsMatch(id,@"^[a-zA-Z]{2}(-[a-zA-Z]{2})?$"))return "";
-            foreach(var culture in System.Globalization.CultureInfo.GetCultures(System.Globalization.CultureTypes.AllCultures)){
-                if(!String.Equals(culture.Name,id,StringComparison.OrdinalIgnoreCase))continue;
-                if(culture.TextInfo.IsRightToLeft || Regex.IsMatch(id.ToLowerInvariant(),@"^(ar|fa|he|ur|th|hi|bn|ta|te|kn|ml|mr|ne|si|pa|gu|or|lo|km|my|am|dv|ps|sd|bo|as)(-|$)"))return "";
-                name=culture.EnglishName;
-                if(id.ToLowerInvariant().StartsWith("ko"))return "ko";
-                if(id.ToLowerInvariant().StartsWith("zh") && !Regex.IsMatch(id,@"(?i)^zh-(HK|TW)$"))return "zh";
-                return culture.Name;
-            }
-            return "";
+            int index=toBox.SelectedIndex;
+            name=index>=37 ? ExtraEnglishTargets[index-37] : "";
+            return index<0 ? "" : Codes[index];
         }
         static ComboBox Language(int index)
         {
@@ -866,7 +910,7 @@ namespace BabelDOC
                     output=Path.Combine(Path.GetDirectoryName(file),I18n.T("奶蛙文献翻译_译文"));outputBox.Text=output;
                 }
                 if (output.Length == 0) { Warn(I18n.T("请选择输出文件夹。")); return; }
-                if (target=="") { ShowPage(true); SelectPane(2); customTarget.Focus(); Warn("请在设置 → 翻译偏好填写有效的语言代码，例如 is 或 es-MX。"); return; }
+                if (target=="") { Warn("请选择目标语言"); return; }
                 if(totalPages<=0){Warn(PageSummary());return;}
                 if (pages.Length > 0 && !Regex.IsMatch(pages, @"^\s*[1-9]\d*(\s*-\s*[1-9]\d*)?(\s*,\s*[1-9]\d*(\s*-\s*[1-9]\d*)?)*\s*$")) { Warn(I18n.T("页码格式示例为 1,3-5，留空表示全部页。")); return; }
                 try { Directory.CreateDirectory(output); } catch (Exception ex) { Warn(I18n.T("无法创建输出文件夹：") + ex.Message); return; }

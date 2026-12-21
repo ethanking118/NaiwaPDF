@@ -18,6 +18,7 @@ settings.txt
 *.sqlite*
 *.pdf
 *.csv
+!/glossary-template.csv
 *.log
 *.检查.txt
 .babeldoc-*/
