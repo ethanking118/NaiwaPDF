@@ -1,4 +1,5 @@
 {
+  "最多保存 20 个配置。密钥在本机加密保存，测试连接可能产生费用。": "Save up to 20 profiles. Keys are encrypted locally. Connection tests may incur charges.",
   "奶蛙文献翻译": "NaiwaPDF",
   "临时目录根路径为重解析点，已拒绝使用。": "Unsafe temporary root.",
   "临时目录名称冲突。": "Temporary path conflict.",
@@ -7,7 +8,7 @@
   "临时目录路径包含重解析点。": "Unexpected directory link.",
   "临时目录所有权校验失败。": "Task ownership check failed.",
   "未知错误": "Unknown error",
-  "PDF 翻译工作台  ·  v2.0.4": "Academic PDF Translator  ·  v2.0.4",
+  "PDF 翻译工作台  ·  v2.0.5": "Academic PDF Translator  ·  v2.0.5",
   "无法读取已保存的设置，请重新填写并保存。": "Could not read saved settings. Please configure them again.",
   "学术词库 · 奶蛙文献翻译": "Glossary · NaiwaPDF",
   "学术词库": "Glossary",

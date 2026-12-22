@@ -11,7 +11,7 @@ using System.Threading;
 using System.Windows.Forms;
 using System.Web.Script.Serialization;
 
-[assembly: System.Reflection.AssemblyVersion("2.0.4.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.5.0")]
 [assembly: System.Reflection.AssemblyDescription("奶蛙文献翻译，一款基于 BabelDOC 的本地学术文献翻译工具，支持多语言 PDF 翻译、双语对照、本地学术词库及多种 AI 翻译服务。")]
 [assembly: System.Reflection.AssemblyTitle("奶蛙文献翻译")]
 [assembly: System.Reflection.AssemblyProduct("奶蛙文献翻译")]
@@ -27,36 +27,6 @@ namespace BabelDOC
             Application.SetCompatibleTextRenderingDefault(false);
             string warning;I18n.Set(Settings.Load(out warning).Options.Language);
             Application.Run(new MainForm());
-        }
-    }
-
-    static class Theme
-    {
-        public static readonly Color Background = Color.FromArgb(255, 249, 228);
-        public static readonly Color Ink = Color.FromArgb(67, 46, 24);
-        public static readonly Color Muted = Color.FromArgb(110, 88, 56);
-        public static readonly Color Honey = Color.FromArgb(255, 207, 69); public static readonly Color Sage = Color.FromArgb(82, 112, 46);
-        public static readonly Color Header = Color.FromArgb(255, 226, 129);
-        public static readonly Color Accent = Color.FromArgb(137, 79, 9);
-        public static readonly Color AccentPale = Color.FromArgb(255, 231, 144);
-        public static readonly Color Border = Color.FromArgb(232, 211, 157);
-        public static readonly Color Log = Color.FromArgb(255, 252, 239);
-        public static readonly Color White = Color.White;
-        public static Font Font(float size, FontStyle style) { return new Font("Microsoft YaHei UI", size, style, GraphicsUnit.Point); }
-        public static void Rounded(Graphics g, Rectangle rect, int radius, Color fill, Color border)
-        {
-            if (rect.Width < 2 || rect.Height < 2) return;
-            int d = Math.Min(radius * 2, Math.Min(rect.Width, rect.Height));
-            using (GraphicsPath p = new GraphicsPath())
-            {
-                p.AddArc(rect.X, rect.Y, d, d, 180, 90);
-                p.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
-                p.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
-                p.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
-                p.CloseFigure();
-                using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p);
-                using (Pen pen = new Pen(border)) g.DrawPath(pen, p);
-            }
         }
     }
 
@@ -267,7 +237,7 @@ namespace BabelDOC
             using (Font f = Theme.Font(19, FontStyle.Bold))
                 TextRenderer.DrawText(g, I18n.T("奶蛙PDF文献翻译"), f, new Point(px(88), px(10)), Theme.Ink);
             using (Font f = Theme.Font(9, FontStyle.Regular))
-                TextRenderer.DrawText(g, I18n.T("PDF 翻译工作台  ·  v2.0.4"), f, new Point(px(90), px(48)), Theme.Muted);
+                TextRenderer.DrawText(g, I18n.T("PDF 翻译工作台  ·  v2.0.5"), f, new Point(px(90), px(48)), Theme.Muted);
         }
     }
 
@@ -383,7 +353,7 @@ namespace BabelDOC
         public TermRow[] rows { get; set; }
     }
 
-    class TermsForm : Form
+    class TermsForm : FieldForm
     {
         TextBox search, english, chinese;
         ComboBox sourceLang, targetLang;
@@ -413,7 +383,7 @@ namespace BabelDOC
             SuspendLayout();
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); Text = I18n.T("学术词库 · 奶蛙文献翻译"); Font = Theme.Font(10, FontStyle.Regular); ForeColor = Theme.Ink;
             BackColor = Theme.Background; AutoScaleMode = AutoScaleMode.Dpi;
-            StartPosition = FormStartPosition.CenterParent; Size = new Size(960, 650); MinimumSize = new Size(760, 550);
+            StartPosition = FormStartPosition.CenterParent; Size = new Size(990, 720); MinimumSize = new Size(760, 550);
             TableLayoutPanel root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18), ColumnCount = 1, RowCount = 3 };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -427,12 +397,12 @@ namespace BabelDOC
             tools.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112)); tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
             tools.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
             var template = MainForm.ButtonOf(I18n.T("保存 CSV 模板"), false);
-            template.Dock = DockStyle.Fill;
+            template.Dock = DockStyle.Fill; template.Margin = new Padding(8,0,0,0);
             template.Click += delegate { SaveTemplate(); };
-            search = Entry(); search.Margin = new Padding(0, 4, 10, 0); search.AccessibleName = I18n.T("搜索术语或语言代码");
+            search = Entry(); search.AccessibleName = I18n.T("搜索术语或语言代码");
             add = MainForm.ButtonOf(I18n.T("新增术语"), true); add.Dock = DockStyle.Fill; add.Margin = new Padding(0, 0, 8, 0);
             refresh = MainForm.ButtonOf(I18n.T("刷新"), false); refresh.Dock = DockStyle.Fill; refresh.Margin = Padding.Empty;
-            tools.Controls.Add(search, 0, 0); tools.Controls.Add(add, 1, 0); tools.Controls.Add(refresh, 2, 0); tools.Controls.Add(template,3,0); root.Controls.Add(tools, 0, 1);
+            tools.Controls.Add(new HoneyField(null,search){Margin=new Padding(0,0,10,0)}, 0, 0); tools.Controls.Add(add, 1, 0); tools.Controls.Add(refresh, 2, 0); tools.Controls.Add(template,3,0); root.Controls.Add(tools, 0, 1);
             search.Text = ""; search.TextChanged += delegate { Render(editingId, null, null); };
             TableLayoutPanel body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
             body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 64)); body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36));
@@ -463,15 +433,19 @@ namespace BabelDOC
             Row(editor, Caption(I18n.T("术语编辑"), 13, true, Theme.Ink));
             origin = Caption(I18n.T("新增术语"), 9, false, Theme.Muted); Row(editor, origin);
             sourceLang = LanguagePicker(1, "原文语言"); targetLang = LanguagePicker(0, "译文语言");
-            Row(editor, Caption(I18n.T("原文语言"), 10, true, Theme.Ink)); Row(editor, sourceLang);
-            Row(editor, new Panel { Height = 8 });
-            Row(editor, Caption(I18n.T("译文语言"), 10, true, Theme.Ink)); Row(editor, targetLang);
-            Row(editor, new Panel { Height = 8 });
-            Row(editor, Caption(I18n.T("原文术语"), 10, true, Theme.Ink)); english = Entry(); Row(editor, english);
-            Row(editor, new Panel { Height = 12 }); Row(editor, Caption(I18n.T("译文术语"), 10, true, Theme.Ink)); chinese = Entry(); Row(editor, chinese);
-            Row(editor, new Panel { Height = 16 });
-            save = MainForm.ButtonOf(I18n.T("保存术语"), true); save.Dock = DockStyle.Fill; save.Margin = new Padding(0, 0, 0, 8); Row(editor, save);
-            delete = MainForm.ButtonOf(I18n.T("删除术语"), false); delete.Dock = DockStyle.Fill; delete.Margin = Padding.Empty; Row(editor, delete);
+            Row(editor, Caption(I18n.T("原文语言"), 10, true, Theme.Ink)); Row(editor, SelectField(sourceLang));
+            Row(editor, new Panel { Height = 8, Margin=Padding.Empty });
+            Row(editor, Caption(I18n.T("译文语言"), 10, true, Theme.Ink)); Row(editor, SelectField(targetLang));
+            Row(editor, new Panel { Height = 8, Margin=Padding.Empty });
+            Row(editor, Caption(I18n.T("原文术语"), 10, true, Theme.Ink)); english = Entry(); Row(editor, new HoneyField(null,english));
+            Row(editor, new Panel { Height = 8, Margin=Padding.Empty }); Row(editor, Caption(I18n.T("译文术语"), 10, true, Theme.Ink)); chinese = Entry(); Row(editor, new HoneyField(null,chinese));
+            Row(editor, new Panel { Height = 14, Margin=Padding.Empty });
+            save = MainForm.ButtonOf(I18n.T("保存术语"), true); save.Dock = DockStyle.Fill; save.Margin = new Padding(0, 0, 4, 0);
+            delete = MainForm.ButtonOf(I18n.T("删除术语"), false); delete.Dock = DockStyle.Fill; delete.Margin = new Padding(4,0,0,0);
+            var buttons=new TableLayoutPanel { ColumnCount=2,RowCount=1,Dock=DockStyle.Top,Height=38,Margin=Padding.Empty };
+            buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+            buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
+            buttons.Controls.Add(save,0,0);buttons.Controls.Add(delete,1,0);Row(editor,buttons);
             Row(editor, new Panel { Height = 12 }); state = Caption(I18n.T("正在加载…"), 9, false, Theme.Muted); Row(editor, state);
             grid.SelectionChanged += delegate { if (!binding) ReadSelection(); };
             add.Click += delegate { NewEntry(); }; refresh.Click += delegate { Request(new { action = "list" }, 0, null, null); };
@@ -718,7 +692,7 @@ namespace BabelDOC
         }
     }
 
-    partial class MainForm : Form
+    partial class MainForm : FieldForm
     {
         PdfDrop fileBox;
         Companion pet;

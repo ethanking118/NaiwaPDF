@@ -4,7 +4,7 @@
 
 NaiwaPDF (奶蛙PDF文献翻译) translates academic PDFs across multiple languages. It uses [BabelDOC](https://github.com/funstory-ai/BabelDOC) locally to process the layout and generate translated or side-by-side PDFs. You choose the translation service.
 
-## Download v2.0.4
+## Download v2.0.5
 
 **[Download for Windows x64](https://github.com/ethanking118/NaiwaPDF/releases/latest/download/NaiwaPDF-Setup.exe)** · [Release notes and checksums](https://github.com/ethanking118/NaiwaPDF/releases/latest) · [AGPL-3.0](LICENSE)
 
@@ -12,7 +12,7 @@ Choose **Settings → General → Interface language** to switch between English
 
 Use Windows 10 or 11 x64 with .NET Framework 4.8 and about 3 GB of free space. Download just the EXE. The installer is unsigned. Compare its SHA-256 hash with SHA256SUMS.txt before running it. Choose your language and installation folder, then select Install. Python and dependencies download over the internet.
 
-![Language and automatic update settings](settings.en.png?v=2.0.4)
+![API profiles](settings.en.png?v=2.0.5)
 
 The mascot looks around or waves while idle, runs along the progress bar during translation, and laughs when the PDF is ready.
 
@@ -26,7 +26,7 @@ By default, the app checks GitHub for stable releases at startup. Newer versions
 
 The source language is detected automatically. Choose from 63 target language and region presets, including Traditional Chinese for Taiwan and Hong Kong, Japanese, Korean, French, Russian, Portuguese and Vietnamese. Complex scripts including Arabic, Hebrew, Persian, Hindi and Thai are currently unsupported. Model and font support varies by language.
 
-![Translation workspace](preview.en.png?v=2.0.4)
+![Translation workspace](preview.en.png?v=2.0.5)
 
 ## Try one page
 

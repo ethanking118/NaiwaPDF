@@ -12,9 +12,9 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("奶蛙文献翻译 · 在线安装")]
 [assembly: AssemblyProduct("奶蛙文献翻译")]
-[assembly: AssemblyVersion("2.0.4.0")]
+[assembly: AssemblyVersion("2.0.5.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
-class Setup : Form {
+class Setup : BabelDOC.FieldForm {
     const string App="奶蛙文献翻译";
     const string Wheel="https://files.pythonhosted.org/packages/a4/2b/b29510efa1e6f409db105dbdafbd942ca3a2b638bef682ff2e5b9f6e4021/uv-0.10.8-py3-none-win_amd64.whl";
     const string Hash="1e63015284ed28c2112717256c328513215fb966a57c5870788eac2e8f949f28";
@@ -56,9 +56,11 @@ class Setup : Form {
         var heading=new Label{Font=new Font(Font.FontFamily,17,FontStyle.Bold),Bounds=new Rectangle(112,26,450,38)};Controls.Add(heading);
         var info=new Label{Bounds=new Rectangle(30,100,540,45)};Controls.Add(info);
         var language=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Bounds=new Rectangle(30,158,300,32)};
-        language.Items.AddRange(new object[]{"简体中文","English"});language.SelectedIndex=I18n.English?1:0;Controls.Add(language);
-        var path=new TextBox{Text=root,Bounds=new Rectangle(30,158,410,32),Visible=false};Controls.Add(path);
-        var browse=new Button{Bounds=new Rectangle(450,156,115,34),Visible=false};Controls.Add(browse);
+        language.Items.AddRange(new object[]{"简体中文","English"});language.SelectedIndex=I18n.English?1:0;var languageField=SelectField(language);
+        languageField.Dock=DockStyle.None;languageField.Bounds=new Rectangle(30,154,535,38);Controls.Add(languageField);
+        var path=new TextBox{Text=root};
+        var pathField=new BabelDOC.HoneyField(null,path){Dock=DockStyle.None,Bounds=new Rectangle(30,154,410,38),Visible=false};Controls.Add(pathField);
+        var browse=new Button{Bounds=new Rectangle(450,154,115,38),Visible=false};Controls.Add(browse);
         browse.Click+=delegate{using(var d=new FolderBrowserDialog{SelectedPath=path.Text})if(d.ShowDialog(this)==DialogResult.OK)path.Text=d.SelectedPath;};
         assets.Checked=true;assets.Bounds=new Rectangle(30,210,530,32);assets.Visible=false;Controls.Add(assets);
         status.Bounds=new Rectangle(30,253,530,55);Controls.Add(status);
@@ -72,7 +74,8 @@ class Setup : Form {
             bar.Visible=step==1;
             heading.Text=en?"NaiwaPDF Setup":"奶蛙PDF文献翻译";
             info.Text=step==0?(en?"Choose the installer language.":"请选择安装语言。"):en?"Choose an installation folder and optional resources.":"请选择安装位置和所需资源。";
-            language.Visible=step==0;path.Visible=browse.Visible=assets.Visible=back.Visible=step==1;
+            languageField.Visible=step==0;pathField.Visible=browse.Visible=assets.Visible=back.Visible=step==1;
+            if(step==1)pathField.PerformLayout();
             browse.Text=en?"Browse…":"浏览…";back.Text=en?"Back":"上一步";
             assets.Text=en?"Download layout models and fonts (recommended, about 350 MB)":"下载版面模型和字体（推荐，约 350 MB）";
             status.Text=step==0?"":en?"Requires approximately 3 GB of free space.":"请预留约 3 GB 可用空间。";

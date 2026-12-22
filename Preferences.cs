@@ -54,8 +54,7 @@ partial class MainForm {
     ComboBox Choice(TableLayoutPanel t,string name,params string[] choices) {
         var b=new ComboBox{Width=200,DropDownStyle=ComboBoxStyle.DropDownList};
         StyleCombo(b);b.Items.AddRange(choices);
-        var field=SelectField(b);field.Dock=DockStyle.None;field.Size=new Size(250,38);
-        Option(t,name,field);return b;
+        Field(t,name,SelectField(b));return b;
     }
     void BuildSettings() {
         string[] names={"常规","翻译服务","翻译偏好","学术词库","数据与隐私","关于"};
@@ -95,23 +94,28 @@ partial class MainForm {
         t=(TableLayoutPanel)panes[1].Controls[0];
         var a=Stack();api=a;Add(t,a);
 
-        apiProfileBox=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=250};
+        apiProfileBox=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList};
         StyleCombo(apiProfileBox);
-        var profileField=SelectField(apiProfileBox); profileField.Dock=DockStyle.None; profileField.Size=new Size(250,38);
-        Field(a,"API 配置",profileField);
-        apiNameBox=Input(""); Field(a,"配置名称",apiNameBox);
+        Field(a,"API 配置",SelectField(apiProfileBox));
+        apiNameBox=Input(""); Field(a,"配置名称",new HoneyField(null,apiNameBox));
         apiProfileBox.SelectedIndexChanged+=delegate{if(!loading)LoadApiProfile(apiProfileBox.SelectedIndex);};
 
         urlBox=Input("");modelBox=Input("");keyBox=Input("");keyBox.UseSystemPasswordChar=true;
         Field(a,"Base URL",new HoneyField(null,urlBox));Field(a,"模型名称",new HoneyField(null,modelBox));Field(a,"API 密钥",new HoneyField(null,keyBox));
         var reveal=new CheckBox{AutoSize=true,Text="显示密钥"};
         reveal.CheckedChanged+=delegate{keyBox.UseSystemPasswordChar=!reveal.Checked;};Add(a,reveal);
-        Note(a,"密钥在本机加密保存。翻译和连接测试可能产生费用。");
-        Actions(a,ActionButton("新建配置",NewApiProfile),ActionButton("保存当前配置",SaveApiProfile,true),ActionButton("删除配置",DeleteApiProfile));
-        Note(a,"最多保存 20 个 API 配置，密钥使用 Windows 当前用户加密。切换配置后请保存。 ");
-        save=ActionButton("保存设置",SaveApiProfile,true);
+        Note(a,"最多保存 20 个配置。密钥在本机加密保存，测试连接可能产生费用。");
+        save=ActionButton("保存当前配置",SaveApiProfile,true);
         test=ActionButton("测试连接",delegate{if(active!=null)CancelWork();else StartWork(true);});
-        Actions(t,save,test);
+        var actions=new TableLayoutPanel{Dock=DockStyle.Top,Height=38,ColumnCount=4,RowCount=1,Margin=new Padding(0,4,0,12)};
+        var buttons=new[]{save,test,ActionButton("新建配置",NewApiProfile),ActionButton("删除配置",DeleteApiProfile)};
+        for(int i=0;i<buttons.Length;i++){
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,25));
+            buttons[i].Dock=DockStyle.Fill;
+            buttons[i].Margin=new Padding(i==0?0:4,0,i==3?0:4,0);
+            actions.Controls.Add(buttons[i],i,0);
+        }
+        Add(a,actions);
         testStatus=LabelOf("尚未测试连接。",10,false,Theme.Muted);Add(t,testStatus);
         Note(t,"待译文本和命中术语会发送给所选服务。");
         t=(TableLayoutPanel)panes[2].Controls[0];
